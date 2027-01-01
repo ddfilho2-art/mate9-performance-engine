@@ -23,7 +23,8 @@
 - [x] Coleta por domínio/policy cpufreq, evitando contar políticas compartilhadas como núcleos independentes
 - [x] CPUs relacionadas/afetadas, governor e limites mínimo/máximo quando legíveis
 - [x] Fallback por caminhos cpuN/cpufreq com deduplicação por caminho canônico
-- [ ] Validar no MHA-AL00 real a descoberta das policies e a legibilidade dos atributos
+- [x] Validar no MHA-AL00 real a descoberta de policy0/policy4, governor e limites
+- [x] Confirmar dois domínios cpufreq compartilhados (CPUs 0–3 e 4–7) no relatório do usuário
 
 ## R2 — testes controlados
 - [ ] Testes adicionais de CPU com análise de distribuição entre clusters
@@ -33,3 +34,11 @@
 ## Futuro — acesso avançado
 - [ ] Avaliar ADB/Shizuku para operações estritamente necessárias
 - [ ] Pesquisa separada de bootloader/root; nenhum desbloqueio ou flash automático
+
+
+## R1-G — telemetria térmica e memória repetível
+- [x] Enumerar zonas térmicas acessíveis em /sys/class/thermal, sem presumir associação CPU/GPU
+- [x] Identificar leituras inacessíveis ou inválidas
+- [x] Benchmark de memória com aquecimento e três rodadas por tamanho
+- [x] Mediana, amplitude/dispersão e integridade amostral
+- [ ] Validar sensores térmicos e repetibilidade de memória no MHA-AL00 real
