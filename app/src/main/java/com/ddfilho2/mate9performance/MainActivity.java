@@ -15,7 +15,8 @@ import android.widget.Toast;
 
 public class MainActivity extends Activity {
     private TextView status, report;
-    private String reportA = "", reportB = "", reportC = "", reportD = "", reportE = "";\n    private boolean performanceRunning = false;
+    private String reportA = "", reportB = "", reportC = "", reportD = "", reportE = "";
+    private boolean performanceRunning = false;
     private boolean eglRunning = false;
 
     @Override public void onCreate(Bundle state) {
@@ -48,11 +49,13 @@ public class MainActivity extends Activity {
         root.addView(status);
 
         addButton(root, "Executar diagnóstico completo", v -> runDiagnostics());
-        addButton(root, "Testar EGL / OpenGL ES (GPU real)", v -> runEglDiagnostics());\n        addButton(root, "Executar bateria de desempenho R1-E", v -> runPerformanceSuite());
+        addButton(root, "Testar EGL / OpenGL ES (GPU real)", v -> runEglDiagnostics());
+        addButton(root, "Executar bateria de desempenho R1-E", v -> runPerformanceSuite());
         addButton(root, "Ver / copiar R1-A — aparelho e firmware", v -> show(reportA));
         addButton(root, "Ver / copiar R1-B — CPU e GPU", v -> show(reportB));
         addButton(root, "Ver / copiar R1-C — memória e sistema", v -> show(reportC));
-        addButton(root, "Ver / copiar R1-D — EGL / OpenGL ES", v -> show(reportD));\n        addButton(root, "Ver / copiar R1-E — desempenho", v -> show(reportE));
+        addButton(root, "Ver / copiar R1-D — EGL / OpenGL ES", v -> show(reportD));
+        addButton(root, "Ver / copiar R1-E — desempenho", v -> show(reportE));
         addButton(root, "Copiar todos os relatórios", v -> copy(allReports()));
 
         report = new TextView(this);
@@ -123,7 +126,8 @@ public class MainActivity extends Activity {
 
     private String allReports() {
         return reportA + "\n" + reportB + "\n" + reportC + "\n" +
-            (reportD.isEmpty() ? "R1-D: teste EGL/OpenGL ES ainda não executado.\n" : reportD);
+            (reportD.isEmpty() ? "R1-D: teste EGL/OpenGL ES ainda não executado.\n" : reportD) + "\n" +
+            (reportE.isEmpty() ? "R1-E: bateria de desempenho ainda não executada.\n" : reportE);
     }
 
     private void show(String value) {
