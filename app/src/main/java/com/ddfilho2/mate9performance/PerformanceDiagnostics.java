@@ -73,6 +73,7 @@ final class PerformanceDiagnostics {
         for (int i = 0; i < workers; i++) {
             Thread t = new Thread(() -> {
                 long local = 0x1234ABCDL;
+                long localCount = 0;
                 try {
                     start.await();
                     while (System.nanoTime() < deadline) {
@@ -81,9 +82,10 @@ final class PerformanceDiagnostics {
                         local ^= (local << 17);
                         local += 0x9E3779B97F4A7C15L;
                         local = Long.rotateLeft(local, 11);
-                        total.incrementAndGet();
+                        localCount++;
                     }
                     blackHole = local;
+                    total.addAndGet(localCount);
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                 } finally { done.countDown(); }
