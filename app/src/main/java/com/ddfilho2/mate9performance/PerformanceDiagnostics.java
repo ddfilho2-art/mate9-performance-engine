@@ -132,6 +132,7 @@ final class PerformanceDiagnostics {
             Map<Integer, CpuFrequencyStats> totals) {
         out.append("  R1-F — frequências observadas durante ").append(label).append(":\n");
         out.append("  Amostragem sysfs aproximada a cada 100 ms; não fixa afinidade nem controla clocks.\n");
+        out.append("  A coleta acrescenta pequena carga; as taxas de CPU não devem ser comparadas diretamente às versões anteriores sem R1-F.\n");
         if (totals.isEmpty()) {
             out.append("    Indisponível/restrito: nenhuma frequência de núcleo pôde ser lida.\n");
             return;
