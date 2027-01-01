@@ -25,3 +25,12 @@ Em desenvolvimento. Nenhum APK de produção foi publicado ainda.
 - GPU: shader fragment mais intenso em 256², 512² e 768², com `glFinish` a cada lote de 32 desenhos.
 - Resultados são métricas sintéticas de comparação no mesmo aparelho; não equivalem a FPS nem a benchmarks padronizados.
 - Testes curtos, sem root e sem modificar frequências, governor, kernel ou configurações do sistema.
+
+
+## Versão 0.5.0 — monitoramento R1-F
+
+- Durante cada rodada de CPU single-core e multicore, coleta snapshots das frequências atuais por núcleo via sysfs, em intervalo aproximado de 100 ms.
+- Relata mínimo, média, máximo observado e quantidade de amostras por núcleo, identificando o grupo apenas pelo limite máximo de frequência observável.
+- Não fixa afinidade, não controla frequências e não garante que a leitura instantânea corresponda ao clock efetivo durante todo o intervalo.
+- A amostragem é best-effort: núcleos ou frequências sem permissão de leitura aparecem como indisponíveis.
+- O monitor acrescenta uma pequena carga de leitura durante os testes; comparar preferencialmente versões que usem o mesmo método.
