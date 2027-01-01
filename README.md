@@ -34,3 +34,12 @@ Em desenvolvimento. Nenhum APK de produção foi publicado ainda.
 - Não fixa afinidade, não controla frequências e não garante que a leitura instantânea corresponda ao clock efetivo durante todo o intervalo.
 - A amostragem é best-effort: núcleos ou frequências sem permissão de leitura aparecem como indisponíveis.
 - O monitor acrescenta uma pequena carga de leitura durante os testes; comparar preferencialmente versões que usem o mesmo método.
+
+
+## Versão 0.6.0 — R1-F2 por política cpufreq
+
+- Substitui a apresentação por núcleo por coleta de domínios/policies cpufreq, lendo cada policy uma única vez por amostra.
+- Registra CPUs relacionadas/afetadas, governor e limites mínimo/máximo quando acessíveis.
+- Em kernels sem `policyN`, usa os caminhos `cpuN/cpufreq` e tenta deduplicar links para um mesmo diretório real.
+- Frequência atual continua sendo snapshot sysfs best-effort; não identifica a thread executada nem representa clock efetivo contínuo.
+- Nenhum parâmetro é alterado; sem root e somente leitura.
