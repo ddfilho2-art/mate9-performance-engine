@@ -71,7 +71,7 @@ final class PerformanceDiagnostics {
         final int rounds = 3;
         long[] results = new long[rounds];
         double[] rates = new double[rounds];
-        Map<Integer, CpuFrequencyStats> frequencyTotals = new TreeMap<>();
+        Map<String, CpuFrequencyStats> frequencyTotals = new TreeMap<>();
         for (int round = 0; round < rounds; round++) {
             final long[] deadlineNs = new long[1];
             final AtomicLong total = new AtomicLong();
@@ -129,42 +129,52 @@ final class PerformanceDiagnostics {
     }
 
     private static void appendFrequencyReport(StringBuilder out, String label,
-            Map<Integer, CpuFrequencyStats> totals) {
+            Map<String, CpuFrequencyStats> totals) {
         out.append("  R1-F — frequências observadas durante ").append(label).append(":\n");
-        out.append("  Amostragem sysfs aproximada a cada 100 ms; não fixa afinidade nem controla clocks.\n");
-        out.append("  A coleta acrescenta pequena carga; as taxas de CPU não devem ser comparadas diretamente às versões anteriores sem R1-F.\n");
+        out.append("  Coleta por domínio/policy cpufreq; uma leitura por política a cada ~100 ms.\n");
+        out.append("  Não fixa afinidade nem controla clocks; a leitura não identifica qual worker executou em cada núcleo.\n");
         if (totals.isEmpty()) {
-            out.append("    Indisponível/restrito: nenhuma frequência de núcleo pôde ser lida.\n");
+            out.append("    Indisponível/restrito: nenhuma política de frequência pôde ser lida.\n");
             return;
         }
-        for (Map.Entry<Integer, CpuFrequencyStats> entry : totals.entrySet()) {
+        for (Map.Entry<String, CpuFrequencyStats> entry : totals.entrySet()) {
             CpuFrequencyStats stats = entry.getValue();
-            long maxKhz = stats.maxKhz;
-            out.append("    cpu").append(entry.getKey());
-            if (maxKhz > 0) out.append(" (grupo inferido, máximo ").append(maxKhz / 1000).append(" MHz)");
-            out.append(": ");
+            out.append("    ").append(entry.getKey()).append(": CPUs ")
+                .append(stats.cpuList == null || stats.cpuList.isEmpty() ? "não identificadas" : stats.cpuList);
+            if (stats.governor != null) out.append(" | governor ").append(stats.governor);
+            out.append("\n");
+            out.append("      Limites: ");
+            out.append(stats.minLimitKhz > 0 ? String.format(Locale.US, "%.0f", stats.minLimitKhz / 1000.0) + " MHz" : "mín indisponível");
+            out.append(" – ");
+            out.append(stats.maxKhz > 0 ? String.format(Locale.US, "%.0f", stats.maxKhz / 1000.0) + " MHz" : "máx indisponível");
+            out.append("\n");
             if (stats.count == 0) {
-                out.append("frequência atual indisponível\n");
+                out.append("      Frequência atual: indisponível/restrita\n");
             } else {
-                out.append("mín ").append(String.format(Locale.US, "%.0f", stats.minKhz / 1000.0))
+                out.append("      Frequência observada: mín ")
+                    .append(String.format(Locale.US, "%.0f", stats.minKhzObserved / 1000.0))
                     .append(" | média ").append(String.format(Locale.US, "%.0f", stats.sumKhz / (double) stats.count / 1000.0))
                     .append(" | máx ").append(String.format(Locale.US, "%.0f", stats.maxObservedKhz / 1000.0))
                     .append(" MHz | ").append(stats.count).append(" amostras\n");
             }
         }
-        out.append("  Limite: leitura por núcleo é uma fotografia do sysfs; não prova qual núcleo executou cada thread nem garante frequência efetiva contínua.\n");
+        out.append("  Interpretação: CPUs listadas na mesma policy compartilham o domínio cpufreq exposto pelo kernel; não são medições independentes por núcleo.\n");
+        out.append("  Limite: scaling_cur_freq/cpuinfo_cur_freq são snapshots do sysfs, não uma medição contínua do clock efetivo.\n");
     }
 
     private static final class CpuFrequencyStats {
-        long minKhz = Long.MAX_VALUE;
+        long minKhzObserved = Long.MAX_VALUE;
         long maxObservedKhz = Long.MIN_VALUE;
         long sumKhz = 0;
         long maxKhz = 0;
+        long minLimitKhz = 0;
         int count = 0;
+        String cpuList = "";
+        String governor = null;
 
         void add(long valueKhz) {
             if (valueKhz <= 0) return;
-            minKhz = Math.min(minKhz, valueKhz);
+            minKhzObserved = Math.min(minKhzObserved, valueKhz);
             maxObservedKhz = Math.max(maxObservedKhz, valueKhz);
             sumKhz += valueKhz;
             count++;
@@ -173,35 +183,76 @@ final class PerformanceDiagnostics {
         void merge(CpuFrequencyStats other) {
             if (other == null) return;
             if (other.count > 0) {
-                minKhz = Math.min(minKhz, other.minKhz);
+                minKhzObserved = Math.min(minKhzObserved, other.minKhzObserved);
                 maxObservedKhz = Math.max(maxObservedKhz, other.maxObservedKhz);
                 sumKhz += other.sumKhz;
                 count += other.count;
             }
             if (other.maxKhz > 0) maxKhz = other.maxKhz;
+            if (other.minLimitKhz > 0) minLimitKhz = other.minLimitKhz;
+            if (other.cpuList != null && !other.cpuList.isEmpty()) cpuList = other.cpuList;
+            if (other.governor != null) governor = other.governor;
+        }
+    }
+
+    private static final class FrequencyDomain {
+        final String label;
+        final File cpufreqDir;
+        final String cpuList;
+        final CpuFrequencyStats stats = new CpuFrequencyStats();
+
+        FrequencyDomain(String label, File cpufreqDir, String cpuList) {
+            this.label = label;
+            this.cpufreqDir = cpufreqDir;
+            this.cpuList = cpuList;
+            stats.cpuList = cpuList;
+            stats.maxKhz = readLong(new File(cpufreqDir, "cpuinfo_max_freq"));
+            if (stats.maxKhz <= 0) stats.maxKhz = readLong(new File(cpufreqDir, "scaling_max_freq"));
+            stats.minLimitKhz = readLong(new File(cpufreqDir, "scaling_min_freq"));
+            if (stats.minLimitKhz <= 0) stats.minLimitKhz = readLong(new File(cpufreqDir, "cpuinfo_min_freq"));
+            stats.governor = readLine(new File(cpufreqDir, "scaling_governor"));
+            if (stats.governor != null) stats.governor = stats.governor.trim();
         }
     }
 
     private static final class FrequencySampler {
-        private final Map<Integer, File> cpuDirs = new TreeMap<>();
-        private final Map<Integer, Long> maxFrequencies = new TreeMap<>();
-        private final Map<Integer, CpuFrequencyStats> samples = new TreeMap<>();
+        private final Map<String, FrequencyDomain> domains = new TreeMap<>();
         private volatile boolean running;
         private Thread thread;
 
         FrequencySampler() {
-            File root = new File("/sys/devices/system/cpu");
-            File[] dirs = root.listFiles((dir, name) -> name.matches("cpu[0-9]+"));
-            if (dirs == null) return;
-            for (File dir : dirs) {
-                try {
-                    int id = Integer.parseInt(dir.getName().substring(3));
-                    cpuDirs.put(id, dir);
-                    String max = readLine(new File(dir, "cpufreq/cpuinfo_max_freq"));
-                    if (max == null) max = readLine(new File(dir, "cpufreq/scaling_max_freq"));
-                    long maxKhz = max == null ? 0 : Long.parseLong(max.trim());
-                    maxFrequencies.put(id, maxKhz);
-                } catch (Exception ignored) {}
+            File root = new File("/sys/devices/system/cpu/cpufreq");
+            File[] policies = root.listFiles((dir, name) -> name.matches("policy[0-9]+"));
+            if (policies != null) {
+                for (File policy : policies) {
+                    String cpus = readLine(new File(policy, "related_cpus"));
+                    if (cpus == null || cpus.trim().isEmpty())
+                        cpus = readLine(new File(policy, "affected_cpus"));
+                    if (cpus == null) cpus = "";
+                    domains.put(policy.getName(), new FrequencyDomain(policy.getName(), policy, cpus.trim()));
+                }
+            }
+            // Fallback for kernels that do not expose policyN directories:
+            // canonical paths collapse per-CPU symlinks that point to one shared policy.
+            if (domains.isEmpty()) {
+                File cpuRoot = new File("/sys/devices/system/cpu");
+                File[] dirs = cpuRoot.listFiles((dir, name) -> name.matches("cpu[0-9]+"));
+                if (dirs != null) {
+                    for (File dir : dirs) {
+                        File cpufreq = new File(dir, "cpufreq");
+                        if (!cpufreq.exists()) continue;
+                        try {
+                            String key = cpufreq.getCanonicalPath();
+                            String cpu = dir.getName().substring(3);
+                            FrequencyDomain existing = domains.get(key);
+                            if (existing == null) {
+                                domains.put(key, new FrequencyDomain("sysfs-" + dir.getName(), cpufreq, cpu));
+                            } else {
+                                existing.stats.cpuList = existing.stats.cpuList + " " + cpu;
+                            }
+                        } catch (Exception ignored) { }
+                    }
+                }
             }
         }
 
@@ -213,23 +264,18 @@ final class PerformanceDiagnostics {
                     try { Thread.sleep(100); }
                     catch (InterruptedException ignored) { }
                 }
-            }, "Mate9-CPU-Frequency-Sampler");
+            }, "Mate9-Cpufreq-Policy-Sampler");
             thread.setPriority(Thread.MIN_PRIORITY);
             thread.start();
         }
 
         private void sampleOnce() {
-            for (Map.Entry<Integer, File> entry : cpuDirs.entrySet()) {
-                File cpufreq = new File(entry.getValue(), "cpufreq");
-                String value = readLine(new File(cpufreq, "scaling_cur_freq"));
-                if (value == null) value = readLine(new File(cpufreq, "cpuinfo_cur_freq"));
+            for (FrequencyDomain domain : domains.values()) {
+                String value = readLine(new File(domain.cpufreqDir, "scaling_cur_freq"));
+                if (value == null) value = readLine(new File(domain.cpufreqDir, "cpuinfo_cur_freq"));
                 try {
                     long khz = Long.parseLong(value.trim());
-                    if (khz > 0) {
-                        CpuFrequencyStats stats = samples.computeIfAbsent(entry.getKey(), key -> new CpuFrequencyStats());
-                        stats.add(khz);
-                        stats.maxKhz = maxFrequencies.getOrDefault(entry.getKey(), 0L);
-                    }
+                    domain.stats.add(khz);
                 } catch (Exception ignored) { }
             }
         }
@@ -243,16 +289,18 @@ final class PerformanceDiagnostics {
             }
         }
 
-        void mergeInto(Map<Integer, CpuFrequencyStats> destination) {
-            for (Map.Entry<Integer, CpuFrequencyStats> entry : samples.entrySet()) {
+        void mergeInto(Map<String, CpuFrequencyStats> destination) {
+            for (Map.Entry<String, FrequencyDomain> entry : domains.entrySet()) {
                 CpuFrequencyStats target = destination.computeIfAbsent(entry.getKey(), key -> new CpuFrequencyStats());
-                target.merge(entry.getValue());
-            }
-            for (Map.Entry<Integer, Long> entry : maxFrequencies.entrySet()) {
-                CpuFrequencyStats target = destination.computeIfAbsent(entry.getKey(), key -> new CpuFrequencyStats());
-                target.maxKhz = entry.getValue();
+                target.merge(entry.getValue().stats);
             }
         }
+    }
+
+    private static long readLong(File file) {
+        String value = readLine(file);
+        try { return value == null ? 0 : Long.parseLong(value.trim()); }
+        catch (Exception e) { return 0; }
     }
 
     private static String memoryTest() {
