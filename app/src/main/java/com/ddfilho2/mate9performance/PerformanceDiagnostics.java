@@ -16,6 +16,8 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.FloatBuffer;
 import java.util.Locale;
+import java.util.Map;
+import java.util.TreeMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
@@ -69,6 +71,7 @@ final class PerformanceDiagnostics {
         final int rounds = 3;
         long[] results = new long[rounds];
         double[] rates = new double[rounds];
+        Map<Integer, CpuFrequencyStats> frequencyTotals = new TreeMap<>();
         for (int round = 0; round < rounds; round++) {
             final long[] deadlineNs = new long[1];
             final AtomicLong total = new AtomicLong();
@@ -97,22 +100,158 @@ final class PerformanceDiagnostics {
                 t.setPriority(Thread.NORM_PRIORITY);
                 t.start();
             }
+            FrequencySampler sampler = new FrequencySampler();
             long startNs = System.nanoTime();
             deadlineNs[0] = startNs + TimeUnit.MILLISECONDS.toNanos(durationMs);
+            sampler.start();
             start.countDown();
-            if (!done.await(durationMs + 5000, TimeUnit.MILLISECONDS))
-                throw new IllegalStateException("timeout das threads CPU");
+            try {
+                if (!done.await(durationMs + 5000, TimeUnit.MILLISECONDS))
+                    throw new IllegalStateException("timeout das threads CPU");
+            } finally {
+                sampler.stop();
+            }
+            sampler.mergeInto(frequencyTotals);
             double seconds = (System.nanoTime() - startNs) / 1_000_000_000.0;
             results[round] = total.get();
             rates[round] = results[round] / seconds;
         }
         double min = rates[0], max = rates[0], sum = 0;
         for (double rate : rates) { min = Math.min(min, rate); max = Math.max(max, rate); sum += rate; }
-        return label + " • 3 rodadas de " + (durationMs / 1000.0) + " s:\n" +
-            "  Iterações por rodada: " + results[0] + " | " + results[1] + " | " + results[2] + "\n" +
-            "  Média: " + String.format(Locale.US, "%.0f", sum / rounds) + " iterações/s\n" +
-            "  Variação entre rodadas: " + String.format(Locale.US, "%.1f", ((max - min) / (sum / rounds)) * 100.0) + "%\n" +
-            "  Nota: carga aritmética sintética; não é pontuação padronizada nem identifica em qual cluster cada worker executou.\n";
+        StringBuilder out = new StringBuilder();
+        out.append(label).append(" • 3 rodadas de ").append(durationMs / 1000.0).append(" s:\n")
+            .append("  Iterações por rodada: ").append(results[0]).append(" | ").append(results[1]).append(" | ").append(results[2]).append("\n")
+            .append("  Média: ").append(String.format(Locale.US, "%.0f", sum / rounds)).append(" iterações/s\n")
+            .append("  Variação entre rodadas: ").append(String.format(Locale.US, "%.1f", ((max - min) / (sum / rounds)) * 100.0)).append("%\n")
+            .append("  Nota: carga aritmética sintética; não é pontuação padronizada nem identifica em qual cluster cada worker executou.\n");
+        appendFrequencyReport(out, label, frequencyTotals);
+        return out.toString();
+    }
+
+    private static void appendFrequencyReport(StringBuilder out, String label,
+            Map<Integer, CpuFrequencyStats> totals) {
+        out.append("  R1-F — frequências observadas durante ").append(label).append(":\n");
+        out.append("  Amostragem sysfs aproximada a cada 100 ms; não fixa afinidade nem controla clocks.\n");
+        if (totals.isEmpty()) {
+            out.append("    Indisponível/restrito: nenhuma frequência de núcleo pôde ser lida.\n");
+            return;
+        }
+        for (Map.Entry<Integer, CpuFrequencyStats> entry : totals.entrySet()) {
+            CpuFrequencyStats stats = entry.getValue();
+            long maxKhz = stats.maxKhz;
+            out.append("    cpu").append(entry.getKey());
+            if (maxKhz > 0) out.append(" (grupo inferido, máximo ").append(maxKhz / 1000).append(" MHz)");
+            out.append(": ");
+            if (stats.count == 0) {
+                out.append("frequência atual indisponível\n");
+            } else {
+                out.append("mín ").append(String.format(Locale.US, "%.0f", stats.minKhz / 1000.0))
+                    .append(" | média ").append(String.format(Locale.US, "%.0f", stats.sumKhz / (double) stats.count / 1000.0))
+                    .append(" | máx ").append(String.format(Locale.US, "%.0f", stats.maxObservedKhz / 1000.0))
+                    .append(" MHz | ").append(stats.count).append(" amostras\n");
+            }
+        }
+        out.append("  Limite: leitura por núcleo é uma fotografia do sysfs; não prova qual núcleo executou cada thread nem garante frequência efetiva contínua.\n");
+    }
+
+    private static final class CpuFrequencyStats {
+        long minKhz = Long.MAX_VALUE;
+        long maxObservedKhz = Long.MIN_VALUE;
+        long sumKhz = 0;
+        long maxKhz = 0;
+        int count = 0;
+
+        void add(long valueKhz) {
+            if (valueKhz <= 0) return;
+            minKhz = Math.min(minKhz, valueKhz);
+            maxObservedKhz = Math.max(maxObservedKhz, valueKhz);
+            sumKhz += valueKhz;
+            count++;
+        }
+
+        void merge(CpuFrequencyStats other) {
+            if (other == null) return;
+            if (other.count > 0) {
+                minKhz = Math.min(minKhz, other.minKhz);
+                maxObservedKhz = Math.max(maxObservedKhz, other.maxObservedKhz);
+                sumKhz += other.sumKhz;
+                count += other.count;
+            }
+            if (other.maxKhz > 0) maxKhz = other.maxKhz;
+        }
+    }
+
+    private static final class FrequencySampler {
+        private final Map<Integer, File> cpuDirs = new TreeMap<>();
+        private final Map<Integer, Long> maxFrequencies = new TreeMap<>();
+        private final Map<Integer, CpuFrequencyStats> samples = new TreeMap<>();
+        private volatile boolean running;
+        private Thread thread;
+
+        FrequencySampler() {
+            File root = new File("/sys/devices/system/cpu");
+            File[] dirs = root.listFiles((dir, name) -> name.matches("cpu[0-9]+"));
+            if (dirs == null) return;
+            for (File dir : dirs) {
+                try {
+                    int id = Integer.parseInt(dir.getName().substring(3));
+                    cpuDirs.put(id, dir);
+                    String max = readLine(new File(dir, "cpufreq/cpuinfo_max_freq"));
+                    if (max == null) max = readLine(new File(dir, "cpufreq/scaling_max_freq"));
+                    long maxKhz = max == null ? 0 : Long.parseLong(max.trim());
+                    maxFrequencies.put(id, maxKhz);
+                } catch (Exception ignored) {}
+            }
+        }
+
+        void start() {
+            running = true;
+            thread = new Thread(() -> {
+                while (running) {
+                    sampleOnce();
+                    try { Thread.sleep(100); }
+                    catch (InterruptedException ignored) { }
+                }
+            }, "Mate9-CPU-Frequency-Sampler");
+            thread.setPriority(Thread.MIN_PRIORITY);
+            thread.start();
+        }
+
+        private void sampleOnce() {
+            for (Map.Entry<Integer, File> entry : cpuDirs.entrySet()) {
+                File cpufreq = new File(entry.getValue(), "cpufreq");
+                String value = readLine(new File(cpufreq, "scaling_cur_freq"));
+                if (value == null) value = readLine(new File(cpufreq, "cpuinfo_cur_freq"));
+                try {
+                    long khz = Long.parseLong(value.trim());
+                    if (khz > 0) {
+                        CpuFrequencyStats stats = samples.computeIfAbsent(entry.getKey(), key -> new CpuFrequencyStats());
+                        stats.add(khz);
+                        stats.maxKhz = maxFrequencies.getOrDefault(entry.getKey(), 0L);
+                    }
+                } catch (Exception ignored) { }
+            }
+        }
+
+        void stop() {
+            running = false;
+            if (thread != null) {
+                thread.interrupt();
+                try { thread.join(1000); }
+                catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+            }
+        }
+
+        void mergeInto(Map<Integer, CpuFrequencyStats> destination) {
+            for (Map.Entry<Integer, CpuFrequencyStats> entry : samples.entrySet()) {
+                CpuFrequencyStats target = destination.computeIfAbsent(entry.getKey(), key -> new CpuFrequencyStats());
+                target.merge(entry.getValue());
+            }
+            for (Map.Entry<Integer, Long> entry : maxFrequencies.entrySet()) {
+                CpuFrequencyStats target = destination.computeIfAbsent(entry.getKey(), key -> new CpuFrequencyStats());
+                target.maxKhz = entry.getValue();
+            }
+        }
     }
 
     private static String memoryTest() {
