@@ -187,7 +187,7 @@ final class PerformanceDiagnostics {
             int error = GLES20.glGetError();
             String renderer = GLES20.glGetString(GLES20.GL_RENDERER);
             String version = GLES20.glGetString(GLES20.GL_VERSION);
-            double seconds = GPU_MS / 1000.0;
+            double seconds = (System.nanoTime() - (deadline - TimeUnit.MILLISECONDS.toNanos(GPU_MS))) / 1_000_000_000.0;
             if (error != GLES20.GL_NO_ERROR) throw new IllegalStateException("GL error " + String.format(Locale.US, "0x%04X", error));
             return "GPU - renderização offscreen 256x256:\n  Renderer: " + renderer +
                 "\n  OpenGL ES: " + version +
@@ -228,7 +228,7 @@ final class PerformanceDiagnostics {
             } else s.append("  Bateria: indisponível\n");
         } catch (Exception e) { s.append("  Bateria: leitura restrita\n"); }
         File dir = new File("/sys/class/thermal");
-        File[] zones = new File(dir, "thermal_zone0").exists() ? dir.listFiles((d, n) -> n.matches("thermal_zone[0-9]+")) : null;
+        File[] zones = dir.listFiles((d, n) -> n.matches("thermal_zone[0-9]+"));
         int found = 0;
         if (zones != null) {
             for (File zone : zones) {
