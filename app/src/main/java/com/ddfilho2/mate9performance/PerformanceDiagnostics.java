@@ -291,7 +291,7 @@ final class PerformanceDiagnostics {
 
         void mergeInto(Map<String, CpuFrequencyStats> destination) {
             for (Map.Entry<String, FrequencyDomain> entry : domains.entrySet()) {
-                CpuFrequencyStats target = destination.computeIfAbsent(entry.getKey(), key -> new CpuFrequencyStats());
+                CpuFrequencyStats target = destination.computeIfAbsent(entry.getValue().label, key -> new CpuFrequencyStats());
                 target.merge(entry.getValue().stats);
             }
         }
