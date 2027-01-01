@@ -79,8 +79,8 @@ public class MainActivity extends Activity {
     }
 
     private void runEglDiagnostics() {
-        if (eglRunning) {
-            Toast.makeText(this, "O teste EGL já está em execução.", Toast.LENGTH_SHORT).show();
+        if (eglRunning || performanceRunning) {
+            Toast.makeText(this, "Outro teste gráfico/desempenho já está em execução.", Toast.LENGTH_SHORT).show();
             return;
         }
         eglRunning = true;
@@ -99,8 +99,8 @@ public class MainActivity extends Activity {
     }
 
     private void runPerformanceSuite() {
-        if (performanceRunning) {
-            Toast.makeText(this, "A bateria R1-E já está em execução.", Toast.LENGTH_SHORT).show();
+        if (performanceRunning || eglRunning) {
+            Toast.makeText(this, "Outro teste gráfico/desempenho já está em execução.", Toast.LENGTH_SHORT).show();
             return;
         }
         performanceRunning = true;
