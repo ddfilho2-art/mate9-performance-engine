@@ -117,7 +117,7 @@ final class PerformanceDiagnostics {
 
     private static String memoryTest() {
         int[] sizes = {64 * 1024, 1024 * 1024, 8 * 1024 * 1024};
-        StringBuilder out = new StringBuilder("Memória - cópia sequencial e integridade:\\n");
+        StringBuilder out = new StringBuilder("Memória - cópia sequencial e integridade:\n");
         for (int bytes : sizes) {
             byte[] source = new byte[bytes];
             byte[] target = new byte[bytes];
@@ -141,10 +141,10 @@ final class PerformanceDiagnostics {
             out.append("  Buffer ").append(bytes / 1024).append(" KiB: ")
                 .append(String.format(Locale.US, "%.1f MiB/s", mib / seconds))
                 .append(" | ").append(copies).append(" cópias | integridade amostral: ")
-                .append(valid ? "OK" : "FALHOU").append("\\n");
+                .append(valid ? "OK" : "FALHOU").append("\n");
             if (!valid) throw new IllegalStateException("integridade da cópia falhou");
         }
-        out.append("  Nota: System.arraycopy; taxa efetiva inclui caches e otimizações da plataforma.\\n");
+        out.append("  Nota: System.arraycopy; taxa efetiva inclui caches e otimizações da plataforma.\n");
         return out.toString();
     }
 
@@ -196,8 +196,8 @@ final class PerformanceDiagnostics {
             GLES20.glVertexAttribPointer(0, 2, GLES20.GL_FLOAT, false, 0, vertexBuffer);
             String renderer = GLES20.glGetString(GLES20.GL_RENDERER);
             String version = GLES20.glGetString(GLES20.GL_VERSION);
-            StringBuilder out = new StringBuilder("GPU - renderização offscreen com shader computacionalmente mais intenso:\\n");
-            out.append("  Renderer: ").append(renderer).append("\\n  OpenGL ES: ").append(version).append("\\n");
+            StringBuilder out = new StringBuilder("GPU - renderização offscreen com shader computacionalmente mais intenso:\n");
+            out.append("  Renderer: ").append(renderer).append("\n  OpenGL ES: ").append(version).append("\n");
             int[] sizes = {256, 512, 768};
             for (int size : sizes) {
                 GLES20.glViewport(0, 0, size, size);
@@ -220,10 +220,10 @@ final class PerformanceDiagnostics {
                 out.append("  ").append(size).append("x").append(size).append(": ")
                     .append(draws).append(" desenhos concluídos; ")
                     .append(String.format(Locale.US, "%.1f desenhos/s", draws / seconds))
-                    .append("; glFinish a cada 32 desenhos; GL error: nenhum\\n");
+                    .append("; glFinish a cada 32 desenhos; GL error: nenhum\n");
             }
-            out.append("  Shader: compilado e vinculado; 12 iterações trigonométricas por fragmento.\\n");
-            out.append("  Nota: carga combinada de fragment shader, rasterização e sincronização; não é FPS nem throughput isolado da GPU.\\n");
+            out.append("  Shader: compilado e vinculado; 12 iterações trigonométricas por fragmento.\n");
+            out.append("  Nota: carga combinada de fragment shader, rasterização e sincronização; não é FPS nem throughput isolado da GPU.\n");
             return out.toString();
         } finally {
             if (display != EGL14.EGL_NO_DISPLAY) {
