@@ -66,7 +66,7 @@ final class PerformanceDiagnostics {
     }
 
     private static String cpuTest(int workers, long durationMs, String label) throws Exception {
-        final long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(durationMs);
+        final long[] deadlineNs = new long[1];
         final AtomicLong total = new AtomicLong();
         final CountDownLatch done = new CountDownLatch(workers);
         final CountDownLatch start = new CountDownLatch(1);
@@ -76,7 +76,7 @@ final class PerformanceDiagnostics {
                 long localCount = 0;
                 try {
                     start.await();
-                    while (System.nanoTime() < deadline) {
+                    while (System.nanoTime() < deadlineNs[0]) {
                         local ^= (local << 13);
                         local ^= (local >>> 7);
                         local ^= (local << 17);
@@ -94,6 +94,7 @@ final class PerformanceDiagnostics {
             t.start();
         }
         long startNs = System.nanoTime();
+        deadlineNs[0] = startNs + TimeUnit.MILLISECONDS.toNanos(durationMs);
         start.countDown();
         if (!done.await(durationMs + 5000, TimeUnit.MILLISECONDS)) throw new IllegalStateException("timeout das threads CPU");
         long elapsed = System.nanoTime() - startNs;
@@ -193,13 +194,15 @@ final class PerformanceDiagnostics {
             if (error != GLES20.GL_NO_ERROR) throw new IllegalStateException("GL error " + String.format(Locale.US, "0x%04X", error));
             return "GPU - renderização offscreen 256x256:\n  Renderer: " + renderer +
                 "\n  OpenGL ES: " + version +
-                "\n  Desenhos enviados: " + frames +
-                "\n  Taxa de submissão: " + String.format(Locale.US, "%.1f desenhos/s", frames / seconds) +
+                "\n  Desenhos concluídos (sincronização por desenho): " + frames +
+                "\n  Taxa de conclusão: " + String.format(Locale.US, "%.1f desenhos/s", frames / seconds) +
                 "\n  Shader: compilado e vinculado com sucesso\n  GL error: nenhum\n";
         } finally {
             if (display != EGL14.EGL_NO_DISPLAY) {
+                if (program != 0) {
+                    try { GLES20.glDeleteProgram(program); } catch (Throwable ignored) {}
+                }
                 try { EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT); } catch (Throwable ignored) {}
-                if (program != 0) GLES20.glDeleteProgram(program);
                 if (surface != EGL14.EGL_NO_SURFACE) EGL14.eglDestroySurface(display, surface);
                 if (context != EGL14.EGL_NO_CONTEXT) EGL14.eglDestroyContext(display, context);
                 if (initialized) EGL14.eglTerminate(display);
