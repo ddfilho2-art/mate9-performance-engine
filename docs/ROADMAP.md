@@ -5,7 +5,7 @@
 - [x] RAM, armazenamento e propriedades básicas da bateria
 - [x] Leituras best-effort de frequência CPU
 - [x] Relatórios copiáveis R1-A / R1-B / R1-C
-- [x] Build APK e validação de compilação nas versões 0.1.0 a 0.4.1
+- [x] Build APK e validação de compilação nas versões 0.1.0 a 0.5.0
 
 ## R1.1 — diagnóstico gráfico
 - [x] Contexto EGL/OpenGL ES e coleta de GL_VENDOR, GL_RENDERER, GL_VERSION
@@ -20,9 +20,10 @@
 
 ## R1-F — observação de frequência por núcleo
 - [x] Amostragem sysfs aproximada a cada 100 ms durante cargas CPU
-- [x] Mínimo, média, máximo observado e número de amostras por núcleo
-- [x] Identificação cautelosa dos grupos pelo máximo de frequência observável
-- [ ] Validar no MHA-AL00 real quais arquivos sysfs são legíveis e se a amostragem captura ambos os clusters
+- [x] Coleta por domínio/policy cpufreq, evitando contar políticas compartilhadas como núcleos independentes
+- [x] CPUs relacionadas/afetadas, governor e limites mínimo/máximo quando legíveis
+- [x] Fallback por caminhos cpuN/cpufreq com deduplicação por caminho canônico
+- [ ] Validar no MHA-AL00 real a descoberta das policies e a legibilidade dos atributos
 
 ## R2 — testes controlados
 - [ ] Testes adicionais de CPU com análise de distribuição entre clusters
