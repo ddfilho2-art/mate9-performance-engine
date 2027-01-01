@@ -15,7 +15,7 @@ import android.widget.Toast;
 
 public class MainActivity extends Activity {
     private TextView status, report;
-    private String reportA = "", reportB = "", reportC = "", reportD = "";
+    private String reportA = "", reportB = "", reportC = "", reportD = "", reportE = "";\n    private boolean performanceRunning = false;
     private boolean eglRunning = false;
 
     @Override public void onCreate(Bundle state) {
@@ -48,11 +48,11 @@ public class MainActivity extends Activity {
         root.addView(status);
 
         addButton(root, "Executar diagnóstico completo", v -> runDiagnostics());
-        addButton(root, "Testar EGL / OpenGL ES (GPU real)", v -> runEglDiagnostics());
+        addButton(root, "Testar EGL / OpenGL ES (GPU real)", v -> runEglDiagnostics());\n        addButton(root, "Executar bateria de desempenho R1-E", v -> runPerformanceSuite());
         addButton(root, "Ver / copiar R1-A — aparelho e firmware", v -> show(reportA));
         addButton(root, "Ver / copiar R1-B — CPU e GPU", v -> show(reportB));
         addButton(root, "Ver / copiar R1-C — memória e sistema", v -> show(reportC));
-        addButton(root, "Ver / copiar R1-D — EGL / OpenGL ES", v -> show(reportD));
+        addButton(root, "Ver / copiar R1-D — EGL / OpenGL ES", v -> show(reportD));\n        addButton(root, "Ver / copiar R1-E — desempenho", v -> show(reportE));
         addButton(root, "Copiar todos os relatórios", v -> copy(allReports()));
 
         report = new TextView(this);
@@ -93,6 +93,32 @@ public class MainActivity extends Activity {
                 copy(reportD);
             });
         }, "Mate9-EGL-Diagnostics").start();
+    }
+
+    private void runPerformanceSuite() {
+        if (performanceRunning) {
+            Toast.makeText(this, "A bateria R1-E já está em execução.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        performanceRunning = true;
+        reportE = "MATE 9 PERFORMANCE ENGINE - R1-E\\nTeste em andamento...";
+        status.setText("Preparando bateria de desempenho...");
+        new Thread(() -> {
+            String result;
+            try {
+                result = PerformanceDiagnostics.run(this, message -> runOnUiThread(() -> status.setText(message)));
+            } catch (Throwable t) {
+                result = "MATE 9 PERFORMANCE ENGINE - R1-E\\nFalha geral: " + t.getClass().getSimpleName() + ": " + t.getMessage();
+            }
+            final String finalResult = result;
+            runOnUiThread(() -> {
+                reportE = finalResult;
+                performanceRunning = false;
+                status.setText("Bateria R1-E concluída. Confira o relatório de desempenho.");
+                report.setText(reportE);
+                copy(reportE);
+            });
+        }, "Mate9-Performance-Suite").start();
     }
 
     private String allReports() {
