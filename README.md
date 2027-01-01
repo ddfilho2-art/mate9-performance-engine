@@ -43,3 +43,13 @@ Em desenvolvimento. Nenhum APK de produção foi publicado ainda.
 - Em kernels sem `policyN`, usa os caminhos `cpuN/cpufreq` e tenta deduplicar links para um mesmo diretório real.
 - Frequência atual continua sendo snapshot sysfs best-effort; não identifica a thread executada nem representa clock efetivo contínuo.
 - Nenhum parâmetro é alterado; sem root e somente leitura.
+
+
+## Versão 0.7.0 — R1-G térmico e memória repetível
+
+- Diagnóstico térmico read-only: enumera zonas expostas em /sys/class/thermal, registra tipo e temperatura apenas quando a leitura e unidade são plausíveis; não presume que uma zona seja CPU ou GPU sem identificação explícita.
+- Distingue zonas legíveis de zonas indisponíveis/restritas.
+- Benchmark de memória passa a executar aquecimento curto e três rodadas temporizadas por tamanho (64 KiB, 1 MiB e 8 MiB).
+- Relata mínimo, mediana, máximo, dispersão entre rodadas e integridade amostral.
+- Resultados com dispersão acima de 15% recebem aviso de instabilidade.
+- Mantém rootless, somente leitura e sem alteração de frequência, governor ou kernel.
