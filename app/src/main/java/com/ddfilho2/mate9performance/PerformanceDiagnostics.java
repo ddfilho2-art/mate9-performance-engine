@@ -304,36 +304,7 @@ final class PerformanceDiagnostics {
     }
 
     private static String memoryTest() {
-        int[] sizes = {64 * 1024, 1024 * 1024, 8 * 1024 * 1024};
-        StringBuilder out = new StringBuilder("Memória - cópia sequencial e integridade:\n");
-        for (int bytes : sizes) {
-            byte[] source = new byte[bytes];
-            byte[] target = new byte[bytes];
-            for (int i = 0; i < bytes; i++) source[i] = (byte)((i * 31 + 17) & 0xff);
-            long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(MEMORY_MS);
-            long copies = 0;
-            long start = System.nanoTime();
-            while (System.nanoTime() < deadline) {
-                System.arraycopy(source, 0, target, 0, bytes);
-                copies++;
-            }
-            long elapsed = System.nanoTime() - start;
-            boolean valid = true;
-            for (int i = 0; i < bytes; i += Math.max(1, bytes / 4096)) {
-                if (source[i] != target[i]) { valid = false; break; }
-            }
-            if (valid && source[bytes - 1] != target[bytes - 1]) valid = false;
-            blackHole ^= target[(int)(copies % target.length)];
-            double seconds = elapsed / 1_000_000_000.0;
-            double mib = copies * (double)bytes / (1024.0 * 1024.0);
-            out.append("  Buffer ").append(bytes / 1024).append(" KiB: ")
-                .append(String.format(Locale.US, "%.1f MiB/s", mib / seconds))
-                .append(" | ").append(copies).append(" cópias | integridade amostral: ")
-                .append(valid ? "OK" : "FALHOU").append("\n");
-            if (!valid) throw new IllegalStateException("integridade da cópia falhou");
-        }
-        out.append("  Nota: System.arraycopy; taxa efetiva inclui caches e otimizações da plataforma.\n");
-        return out.toString();
+        return MemoryDiagnostics.run();
     }
 
     private static String gpuTest() {
@@ -439,35 +410,7 @@ final class PerformanceDiagnostics {
     }
 
     private static String thermalSnapshot(Context c) {
-        StringBuilder s = new StringBuilder();
-        try {
-            Intent battery = c.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
-            if (battery != null && battery.hasExtra(BatteryManager.EXTRA_TEMPERATURE)) {
-                int value = battery.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Integer.MIN_VALUE);
-                s.append("  Bateria: ").append(value == Integer.MIN_VALUE ? "indisponível" :
-                    String.format(Locale.US, "%.1f °C", value / 10.0)).append("\n");
-            } else s.append("  Bateria: indisponível\n");
-        } catch (Exception e) { s.append("  Bateria: leitura restrita\n"); }
-        File dir = new File("/sys/class/thermal");
-        File[] zones = dir.listFiles((d, n) -> n.matches("thermal_zone[0-9]+"));
-        int found = 0;
-        if (zones != null) {
-            for (File zone : zones) {
-                String type = readLine(new File(zone, "type"));
-                String raw = readLine(new File(zone, "temp"));
-                try {
-                    if (raw == null) continue;
-                    double temp = Double.parseDouble(raw.trim());
-                    if (Math.abs(temp) > 1000) temp /= 1000.0;
-                    if (temp < -20 || temp > 150) continue;
-                    s.append("  ").append(type == null ? zone.getName() : type.trim())
-                        .append(": ").append(String.format(Locale.US, "%.1f °C", temp)).append("\n");
-                    found++;
-                } catch (Exception ignored) {}
-            }
-        }
-        if (found == 0) s.append("  Sensores térmicos SoC/GPU: indisponíveis ou restritos\n");
-        return s.toString();
+        return ThermalDiagnostics.snapshot(c);
     }
 
     private static String readLine(File file) {
