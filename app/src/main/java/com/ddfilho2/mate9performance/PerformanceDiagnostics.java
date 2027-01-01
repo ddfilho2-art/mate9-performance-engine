@@ -23,9 +23,9 @@ import java.util.function.Consumer;
 
 final class PerformanceDiagnostics {
     private static volatile long blackHole;
-    private static final long CPU_MS = 1200;
-    private static final long MEMORY_MS = 1500;
-    private static final long GPU_MS = 1500;
+    private static final long CPU_MS = 1000;
+    private static final long MEMORY_MS = 900;
+    private static final long GPU_MS = 900;
 
     private PerformanceDiagnostics() {}
 
@@ -66,66 +66,86 @@ final class PerformanceDiagnostics {
     }
 
     private static String cpuTest(int workers, long durationMs, String label) throws Exception {
-        final long[] deadlineNs = new long[1];
-        final AtomicLong total = new AtomicLong();
-        final CountDownLatch done = new CountDownLatch(workers);
-        final CountDownLatch start = new CountDownLatch(1);
-        for (int i = 0; i < workers; i++) {
-            Thread t = new Thread(() -> {
-                long local = 0x1234ABCDL;
-                long localCount = 0;
-                try {
-                    start.await();
-                    while (System.nanoTime() < deadlineNs[0]) {
-                        local ^= (local << 13);
-                        local ^= (local >>> 7);
-                        local ^= (local << 17);
-                        local += 0x9E3779B97F4A7C15L;
-                        local = Long.rotateLeft(local, 11);
-                        localCount++;
-                    }
-                    blackHole = local;
-                    total.addAndGet(localCount);
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                } finally { done.countDown(); }
-            }, "Mate9-CPU-" + i);
-            t.setPriority(Thread.NORM_PRIORITY);
-            t.start();
+        final int rounds = 3;
+        long[] results = new long[rounds];
+        double[] rates = new double[rounds];
+        for (int round = 0; round < rounds; round++) {
+            final long[] deadlineNs = new long[1];
+            final AtomicLong total = new AtomicLong();
+            final CountDownLatch done = new CountDownLatch(workers);
+            final CountDownLatch start = new CountDownLatch(1);
+            for (int i = 0; i < workers; i++) {
+                Thread t = new Thread(() -> {
+                    long local = 0x1234ABCDL;
+                    long localCount = 0;
+                    try {
+                        start.await();
+                        while (System.nanoTime() < deadlineNs[0]) {
+                            local ^= (local << 13);
+                            local ^= (local >>> 7);
+                            local ^= (local << 17);
+                            local += 0x9E3779B97F4A7C15L;
+                            local = Long.rotateLeft(local, 11);
+                            localCount++;
+                        }
+                        blackHole ^= local;
+                        total.addAndGet(localCount);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    } finally { done.countDown(); }
+                }, "Mate9-CPU-" + round + "-" + i);
+                t.setPriority(Thread.NORM_PRIORITY);
+                t.start();
+            }
+            long startNs = System.nanoTime();
+            deadlineNs[0] = startNs + TimeUnit.MILLISECONDS.toNanos(durationMs);
+            start.countDown();
+            if (!done.await(durationMs + 5000, TimeUnit.MILLISECONDS))
+                throw new IllegalStateException("timeout das threads CPU");
+            double seconds = (System.nanoTime() - startNs) / 1_000_000_000.0;
+            results[round] = total.get();
+            rates[round] = results[round] / seconds;
         }
-        long startNs = System.nanoTime();
-        deadlineNs[0] = startNs + TimeUnit.MILLISECONDS.toNanos(durationMs);
-        start.countDown();
-        if (!done.await(durationMs + 5000, TimeUnit.MILLISECONDS)) throw new IllegalStateException("timeout das threads CPU");
-        long elapsed = System.nanoTime() - startNs;
-        double seconds = elapsed / 1_000_000_000.0;
-        long ops = total.get();
-        return label + ":\n  Duração: " + String.format(Locale.US, "%.2f s", seconds) +
-            "\n  Iterações: " + ops +
-            "\n  Iterações/s: " + String.format(Locale.US, "%.0f", ops / seconds) +
-            "\n  Nota: métrica sintética; não é pontuação comparável diretamente a outros benchmarks.\n";
+        double min = rates[0], max = rates[0], sum = 0;
+        for (double rate : rates) { min = Math.min(min, rate); max = Math.max(max, rate); sum += rate; }
+        return label + " • 3 rodadas de " + (durationMs / 1000.0) + " s:\n" +
+            "  Iterações por rodada: " + results[0] + " | " + results[1] + " | " + results[2] + "\n" +
+            "  Média: " + String.format(Locale.US, "%.0f", sum / rounds) + " iterações/s\n" +
+            "  Variação entre rodadas: " + String.format(Locale.US, "%.1f", ((max - min) / (sum / rounds)) * 100.0) + "%\n" +
+            "  Nota: carga aritmética sintética; não é pontuação padronizada nem identifica em qual cluster cada worker executou.\n";
     }
 
     private static String memoryTest() {
-        final int bytes = 8 * 1024 * 1024;
-        byte[] source = new byte[bytes];
-        byte[] target = new byte[bytes];
-        for (int i = 0; i < source.length; i += 4096) source[i] = (byte)(i * 31);
-        long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(MEMORY_MS);
-        long copies = 0;
-        long start = System.nanoTime();
-        while (System.nanoTime() < deadline) {
-            System.arraycopy(source, 0, target, 0, bytes);
-            copies++;
+        int[] sizes = {64 * 1024, 1024 * 1024, 8 * 1024 * 1024};
+        StringBuilder out = new StringBuilder("Memória - cópia sequencial e integridade:\\n");
+        for (int bytes : sizes) {
+            byte[] source = new byte[bytes];
+            byte[] target = new byte[bytes];
+            for (int i = 0; i < bytes; i++) source[i] = (byte)((i * 31 + 17) & 0xff);
+            long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(MEMORY_MS);
+            long copies = 0;
+            long start = System.nanoTime();
+            while (System.nanoTime() < deadline) {
+                System.arraycopy(source, 0, target, 0, bytes);
+                copies++;
+            }
+            long elapsed = System.nanoTime() - start;
+            boolean valid = true;
+            for (int i = 0; i < bytes; i += Math.max(1, bytes / 4096)) {
+                if (source[i] != target[i]) { valid = false; break; }
+            }
+            if (valid && source[bytes - 1] != target[bytes - 1]) valid = false;
+            blackHole ^= target[(int)(copies % target.length)];
+            double seconds = elapsed / 1_000_000_000.0;
+            double mib = copies * (double)bytes / (1024.0 * 1024.0);
+            out.append("  Buffer ").append(bytes / 1024).append(" KiB: ")
+                .append(String.format(Locale.US, "%.1f MiB/s", mib / seconds))
+                .append(" | ").append(copies).append(" cópias | integridade amostral: ")
+                .append(valid ? "OK" : "FALHOU").append("\\n");
+            if (!valid) throw new IllegalStateException("integridade da cópia falhou");
         }
-        long elapsed = System.nanoTime() - start;
-        blackHole += target[(int)(copies % target.length)];
-        double seconds = elapsed / 1_000_000_000.0;
-        double mb = (copies * (double)bytes) / (1024.0 * 1024.0);
-        return "Memória - cópia sequencial:\n  Buffer: 8 MiB\n  Cópias: " + copies +
-            "\n  Dados copiados: " + String.format(Locale.US, "%.1f MiB", mb) +
-            "\n  Taxa efetiva: " + String.format(Locale.US, "%.1f MiB/s", mb / seconds) +
-            "\n  Duração: " + String.format(Locale.US, "%.2f s", seconds) + "\n";
+        out.append("  Nota: System.arraycopy; taxa efetiva inclui caches e otimizações da plataforma.\\n");
+        return out.toString();
     }
 
     private static String gpuTest() {
@@ -141,22 +161,21 @@ final class PerformanceDiagnostics {
             if (!EGL14.eglInitialize(display, ver, 0, ver, 1)) throw new IllegalStateException("eglInitialize: " + eglError());
             initialized = true;
             int[] cfgAttrs = {EGL14.EGL_SURFACE_TYPE, EGL14.EGL_PBUFFER_BIT,
-                EGL14.EGL_RENDERABLE_TYPE, 0x0040,
-                EGL14.EGL_RED_SIZE, 8, EGL14.EGL_GREEN_SIZE, 8,
-                EGL14.EGL_BLUE_SIZE, 8, EGL14.EGL_NONE};
+                EGL14.EGL_RENDERABLE_TYPE, 0x0040, EGL14.EGL_RED_SIZE, 8,
+                EGL14.EGL_GREEN_SIZE, 8, EGL14.EGL_BLUE_SIZE, 8, EGL14.EGL_NONE};
             EGLConfig[] configs = new EGLConfig[1]; int[] count = new int[1];
             if (!EGL14.eglChooseConfig(display, cfgAttrs, 0, configs, 0, 1, count, 0) || count[0] == 0)
                 throw new IllegalStateException("config EGL ES3 indisponível: " + eglError());
             int[] ctxAttrs = {EGL14.EGL_CONTEXT_CLIENT_VERSION, 3, EGL14.EGL_NONE};
             context = EGL14.eglCreateContext(display, configs[0], EGL14.EGL_NO_CONTEXT, ctxAttrs, 0);
             if (context == EGL14.EGL_NO_CONTEXT) throw new IllegalStateException("eglCreateContext: " + eglError());
-            int[] pbufferAttrs = {EGL14.EGL_WIDTH, 256, EGL14.EGL_HEIGHT, 256, EGL14.EGL_NONE};
+            int[] pbufferAttrs = {EGL14.EGL_WIDTH, 768, EGL14.EGL_HEIGHT, 768, EGL14.EGL_NONE};
             surface = EGL14.eglCreatePbufferSurface(display, configs[0], pbufferAttrs, 0);
             if (surface == EGL14.EGL_NO_SURFACE) throw new IllegalStateException("eglCreatePbufferSurface: " + eglError());
             if (!EGL14.eglMakeCurrent(display, surface, surface, context)) throw new IllegalStateException("eglMakeCurrent: " + eglError());
 
             String vertex = "attribute vec2 aPosition; void main(){ gl_Position=vec4(aPosition,0.0,1.0); }";
-            String fragment = "precision mediump float; uniform vec4 uColor; void main(){ gl_FragColor=uColor; }";
+            String fragment = "precision mediump float; uniform float uPhase; void main(){ vec2 p=gl_FragCoord.xy*0.013; float v=0.0; for(int i=0;i<12;i++){ p=mat2(0.81,-0.58,0.58,0.81)*p+vec2(0.017,-0.013); v+=sin(p.x+uPhase)*cos(p.y-uPhase)*0.083; } gl_FragColor=vec4(0.5+v,0.35+v*0.5,0.65-v*0.25,1.0); }";
             int vs = compileShader(GLES20.GL_VERTEX_SHADER, vertex);
             int fs = compileShader(GLES20.GL_FRAGMENT_SHADER, fragment);
             program = GLES20.glCreateProgram();
@@ -167,36 +186,45 @@ final class PerformanceDiagnostics {
             String linkLog = GLES20.glGetProgramInfoLog(program);
             GLES20.glDeleteShader(vs); GLES20.glDeleteShader(fs);
             if (linked[0] == 0) throw new IllegalStateException("link do shader: " + linkLog);
-            int colorLoc = GLES20.glGetUniformLocation(program, "uColor");
-            float[] vertices = {-0.9f,-0.9f, 0.9f,-0.9f, 0.0f,0.9f};
+            int phaseLoc = GLES20.glGetUniformLocation(program, "uPhase");
+            float[] vertices = {-1f,-1f, 1f,-1f, -1f,1f, 1f,1f};
             FloatBuffer vertexBuffer = ByteBuffer.allocateDirect(vertices.length * 4)
                 .order(ByteOrder.nativeOrder()).asFloatBuffer();
             vertexBuffer.put(vertices).position(0);
-            GLES20.glViewport(0, 0, 256, 256);
             GLES20.glUseProgram(program);
             GLES20.glEnableVertexAttribArray(0);
             GLES20.glVertexAttribPointer(0, 2, GLES20.GL_FLOAT, false, 0, vertexBuffer);
-            long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(GPU_MS);
-            long frames = 0;
-            while (System.nanoTime() < deadline) {
-                float c = (frames % 100) / 100.0f;
-                GLES20.glClearColor(c, 0.2f, 0.4f, 1.0f);
-                GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT);
-                GLES20.glUniform4f(colorLoc, 1.0f - c, c, 0.6f, 1.0f);
-                GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, 3);
-                frames++;
-            }
-            GLES20.glFinish();
-            int error = GLES20.glGetError();
             String renderer = GLES20.glGetString(GLES20.GL_RENDERER);
             String version = GLES20.glGetString(GLES20.GL_VERSION);
-            double seconds = (System.nanoTime() - (deadline - TimeUnit.MILLISECONDS.toNanos(GPU_MS))) / 1_000_000_000.0;
-            if (error != GLES20.GL_NO_ERROR) throw new IllegalStateException("GL error " + String.format(Locale.US, "0x%04X", error));
-            return "GPU - renderização offscreen 256x256:\n  Renderer: " + renderer +
-                "\n  OpenGL ES: " + version +
-                "\n  Desenhos concluídos (sincronização por desenho): " + frames +
-                "\n  Taxa de conclusão: " + String.format(Locale.US, "%.1f desenhos/s", frames / seconds) +
-                "\n  Shader: compilado e vinculado com sucesso\n  GL error: nenhum\n";
+            StringBuilder out = new StringBuilder("GPU - renderização offscreen com shader computacionalmente mais intenso:\\n");
+            out.append("  Renderer: ").append(renderer).append("\\n  OpenGL ES: ").append(version).append("\\n");
+            int[] sizes = {256, 512, 768};
+            for (int size : sizes) {
+                GLES20.glViewport(0, 0, size, size);
+                long start = System.nanoTime();
+                long deadline = start + TimeUnit.MILLISECONDS.toNanos(GPU_MS);
+                long draws = 0;
+                while (System.nanoTime() < deadline) {
+                    for (int batch = 0; batch < 32; batch++) {
+                        GLES20.glUniform1f(phaseLoc, (draws % 1000) * 0.001f);
+                        GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4);
+                        draws++;
+                    }
+                    GLES20.glFinish();
+                }
+                long elapsed = System.nanoTime() - start;
+                int error = GLES20.glGetError();
+                if (error != GLES20.GL_NO_ERROR)
+                    throw new IllegalStateException("GL error em " + size + "x" + size + ": " + String.format(Locale.US, "0x%04X", error));
+                double seconds = elapsed / 1_000_000_000.0;
+                out.append("  ").append(size).append("x").append(size).append(": ")
+                    .append(draws).append(" desenhos concluídos; ")
+                    .append(String.format(Locale.US, "%.1f desenhos/s", draws / seconds))
+                    .append("; glFinish a cada 32 desenhos; GL error: nenhum\\n");
+            }
+            out.append("  Shader: compilado e vinculado; 12 iterações trigonométricas por fragmento.\\n");
+            out.append("  Nota: carga combinada de fragment shader, rasterização e sincronização; não é FPS nem throughput isolado da GPU.\\n");
+            return out.toString();
         } finally {
             if (display != EGL14.EGL_NO_DISPLAY) {
                 if (program != 0) {
