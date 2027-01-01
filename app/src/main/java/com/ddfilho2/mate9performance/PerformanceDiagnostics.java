@@ -33,7 +33,7 @@ final class PerformanceDiagnostics {
 
     static String run(Context context, Consumer<String> progress) {
         StringBuilder out = new StringBuilder("MATE 9 PERFORMANCE ENGINE - R1-E\n");
-        out.append("Bateria automatizada de desempenho • rootless • somente leitura\n");
+        out.append("Bateria automatizada de desempenho • rootless • somente leitura • R1-F2/R1-G\n");
         out.append("Método: testes curtos e temporizados; resultados não equivalem a FPS em jogos.\n\n");
         String before = thermalSnapshot(context);
         out.append("Sensores antes dos testes:\n").append(before).append("\n");
