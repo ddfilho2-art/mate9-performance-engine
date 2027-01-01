@@ -16,3 +16,12 @@ Este projeto não desbloqueia bootloader, não instala módulos, não altera fre
 ## Estado
 
 Em desenvolvimento. Nenhum APK de produção foi publicado ainda.
+
+
+## Versão 0.4.0 — bateria avançada R1-E
+
+- CPU single-core e multicore em três rodadas, com média e variação.
+- Memória: cópias de 64 KiB, 1 MiB e 8 MiB, com verificação amostral de integridade.
+- GPU: shader fragment mais intenso em 256², 512² e 768², com `glFinish` a cada lote de 32 desenhos.
+- Resultados são métricas sintéticas de comparação no mesmo aparelho; não equivalem a FPS nem a benchmarks padronizados.
+- Testes curtos, sem root e sem modificar frequências, governor, kernel ou configurações do sistema.
