@@ -1,73 +1,160 @@
 package com.ddfilho2.mate9performance;
 
 import android.app.Activity;
-import android.os.Bundle;
+import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageManager;
 import android.net.Uri;
-import java.io.OutputStream;
-import java.io.OutputStreamWriter;
+import android.os.Bundle;
+import android.provider.Settings;
 import android.graphics.Typeface;
 import android.view.View;
+import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.LinearLayout;
+import android.widget.ListView;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.io.OutputStream;
+import java.io.OutputStreamWriter;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.List;
+
 public class MainActivity extends Activity {
     private TextView status, report;
     private String reportA = "", reportB = "", reportC = "", reportD = "", reportE = "";
-    private boolean suiteRunning = false;
+    private volatile boolean suiteRunning = false;
     private static final int CREATE_REPORT_REQUEST = 4208;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        buildUi();
-        runBasicDiagnostics();
+        showHome();
     }
 
-    private void buildUi() {
+    @Override protected void onResume() {
+        super.onResume();
+        // Atualiza as recomendações quando o usuário volta das telas do Android/Huawei.
+        if (status != null && !suiteRunning) status.setText(OptimizationAdvisor.read(this).dashboardText());
+    }
+
+    private void showHome() {
         ScrollView scroll = new ScrollView(this);
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(18), dp(20), dp(18), dp(24));
+        LinearLayout root = pageRoot();
         scroll.addView(root);
 
-        TextView title = new TextView(this);
-        title.setText("Mate 9 Performance Engine");
-        title.setTextSize(23);
-        title.setTypeface(null, Typeface.BOLD);
+        TextView title = heading("Mate 9 Performance Engine");
         root.addView(title);
-
-        TextView subtitle = new TextView(this);
-        subtitle.setText("Bateria consolidada • rootless • somente leitura");
-        subtitle.setTextSize(13);
+        TextView subtitle = body("Central de otimização • MHA-AL00 / Kirin 960 • Android 9");
         root.addView(subtitle);
 
-        status = new TextView(this);
-        status.setText("Preparando diagnóstico...");
-        status.setPadding(0, dp(16), 0, dp(12));
+        status = body(OptimizationAdvisor.read(this).dashboardText());
+        status.setTextSize(14);
+        status.setPadding(dp(14), dp(14), dp(14), dp(14));
+        status.setBackgroundColor(0xFFF0F3F7);
+        root.addView(status, matchWrap());
+
+        addButton(root, "ABRIR OTIMIZADOR / GERENCIADOR DA HUAWEI", v -> {
+            boolean opened = OptimizationAdvisor.openHuaweiPhoneManager(this);
+            if (!opened) toast("Gerenciador Huawei não localizado. Configurações do Android abertas.");
+        });
+        addButton(root, "LIBERAR ESPAÇO COM FERRAMENTAS DO ANDROID", v -> OptimizationAdvisor.openStorageCleanup(this));
+        addButton(root, "REVISAR APLICATIVOS INSTALADOS", v -> showApplications());
+        addButton(root, "CONFIGURAR MODO DE DESEMPENHO PARA JOGOS", v -> showPerformanceModeGuide());
+        addButton(root, "ATUALIZAR SITUAÇÃO DO APARELHO", v -> {
+            status.setText(OptimizationAdvisor.read(this).dashboardText());
+            toast("Situação atualizada.");
+        });
+
+        TextView note = body("\nO QUE ESTA VERSÃO FAZ\nAbre as ferramentas nativas que podem executar manutenção real, identifica o principal gargalo e orienta ajustes que você confirma no próprio Android/EMUI. Nenhum arquivo pessoal é apagado automaticamente.\n\nO QUE ELA NÃO FINGE FAZER\nNão promete liberar RAM com um botão, não encerra processos essenciais, não faz overclock e não altera governor/kernel sem autorização e privilégio apropriado.");
+        note.setTextSize(12);
+        root.addView(note);
+
+        addButton(root, "DIAGNÓSTICO TÉCNICO (ÁREA AVANÇADA)", v -> showDiagnostics());
+        setContentView(scroll);
+    }
+
+    private void showPerformanceModeGuide() {
+        new AlertDialog.Builder(this)
+            .setTitle("Modo de desempenho da Huawei")
+            .setMessage("No EMUI, abra o Otimizador/Gerenciador do telefone e procure Bateria > Modo de desempenho. O nome ou a disponibilidade pode variar conforme a versão do firmware.\n\nEsse modo prioriza desempenho e pode aumentar o consumo de bateria e a temperatura. Ative apenas quando precisar, especialmente para jogos, e desative depois.")
+            .setNegativeButton("Cancelar", null)
+            .setPositiveButton("Abrir Otimizador Huawei", (d, w) -> OptimizationAdvisor.openHuaweiPhoneManager(this))
+            .show();
+    }
+
+    private void showApplications() {
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout root = pageRoot();
+        scroll.addView(root);
+        root.addView(heading("Revisar aplicativos"));
+        root.addView(body("Selecione um aplicativo para abrir a página oficial de informações do Android. Lá você pode revisar armazenamento, bateria, permissões e, quando apropriado, desinstalar ou forçar parada. Não recomendamos desativar componentes do sistema."));
+        addButton(root, "VOLTAR", v -> showHome());
+
+        List<ApplicationInfo> apps = new ArrayList<>();
+        PackageManager pm = getPackageManager();
+        try {
+            for (ApplicationInfo info : pm.getInstalledApplications(PackageManager.GET_META_DATA)) {
+                boolean system = (info.flags & ApplicationInfo.FLAG_SYSTEM) != 0;
+                boolean updatedSystem = (info.flags & ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0;
+                if (!system || updatedSystem) apps.add(info);
+            }
+        } catch (Exception ignored) {}
+
+        Collections.sort(apps, Comparator.comparing(
+            info -> String.valueOf(pm.getApplicationLabel(info)).toLowerCase(java.util.Locale.ROOT)));
+
+        List<String> labels = new ArrayList<>();
+        for (ApplicationInfo info : apps) {
+            labels.add(pm.getApplicationLabel(info) + "\n" + info.packageName);
+        }
+        if (labels.isEmpty()) {
+            root.addView(body("Não foi possível listar os aplicativos instalados."));
+        } else {
+            ListView list = new ListView(this);
+            list.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_list_item_1, labels));
+            list.setLayoutParams(new LinearLayout.LayoutParams(-1, dp(420)));
+            root.addView(list);
+            list.setOnItemClickListener((parent, view, position, id) -> {
+                ApplicationInfo selected = apps.get(position);
+                String label = String.valueOf(pm.getApplicationLabel(selected));
+                new AlertDialog.Builder(this)
+                    .setTitle(label)
+                    .setMessage("Abrir informações deste aplicativo? As alterações feitas na próxima tela serão controladas pelo Android.")
+                    .setNegativeButton("Cancelar", null)
+                    .setPositiveButton("Abrir informações", (d, w) ->
+                        OptimizationAdvisor.openApplicationDetails(this, selected.packageName))
+                    .show();
+            });
+        }
+        setContentView(scroll);
+    }
+
+    private void showDiagnostics() {
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout root = pageRoot();
+        scroll.addView(root);
+        root.addView(heading("Diagnóstico técnico avançado"));
+        root.addView(body("Esta área é secundária. Use-a para medir o resultado de mudanças, não como finalidade principal do aplicativo."));
+        status = body("Preparando leituras...");
         root.addView(status);
-
-        addButton(root, "EXECUTAR BATERIA CONSOLIDADA COMPLETA", v -> runConsolidatedSuite());
-        addButton(root, "Copiar relatório consolidado", v -> copy(allReports()));
-        addButton(root, "Salvar relatório consolidado em TXT", v -> saveAllReports());
-        addButton(root, "Atualizar diagnóstico básico", v -> runBasicDiagnostics());
-        addButton(root, "Ver R1-A — aparelho e firmware", v -> show(reportA));
-        addButton(root, "Ver R1-B — CPU e GPU", v -> show(reportB));
-        addButton(root, "Ver R1-C — memória e sistema", v -> show(reportC));
-        addButton(root, "Ver R1-D — EGL / OpenGL ES", v -> show(reportD));
-        addButton(root, "Ver R1-E — bateria de desempenho", v -> show(reportE));
-
-        report = new TextView(this);
-        report.setTextSize(12);
+        addButton(root, "EXECUTAR BATERIA TÉCNICA COMPLETA", v -> runConsolidatedSuite());
+        addButton(root, "COPIAR RELATÓRIO CONSOLIDADO", v -> copy(allReports()));
+        addButton(root, "SALVAR RELATÓRIO TXT", v -> saveAllReports());
+        addButton(root, "ATUALIZAR DIAGNÓSTICO BÁSICO", v -> runBasicDiagnostics());
+        addButton(root, "VOLTAR AO OTIMIZADOR", v -> showHome());
+        report = body("A bateria técnica ainda não foi executada.");
         report.setTextIsSelectable(true);
-        report.setPadding(0, dp(16), 0, 0);
         root.addView(report);
         setContentView(scroll);
+        runBasicDiagnostics();
     }
 
     private void runBasicDiagnostics() {
@@ -76,8 +163,8 @@ public class MainActivity extends Activity {
             reportA = Diagnostics.hardwareReport(this);
             reportB = Diagnostics.cpuReport(this);
             reportC = Diagnostics.systemReport(this);
-            status.setText("Diagnóstico básico pronto. Execute a bateria consolidada para gerar o relatório completo.");
-            report.setText("A bateria completa ainda não foi executada.\n\n" + reportA);
+            status.setText("Leituras básicas atualizadas.");
+            if (report != null) report.setText(reportA + "\n" + reportB + "\n" + reportC);
         } catch (Exception e) {
             status.setText("Diagnóstico parcial: " + e.getClass().getSimpleName());
         }
@@ -85,14 +172,14 @@ public class MainActivity extends Activity {
 
     private void runConsolidatedSuite() {
         if (suiteRunning) {
-            Toast.makeText(this, "A bateria consolidada já está em execução.", Toast.LENGTH_SHORT).show();
+            toast("A bateria técnica já está em execução.");
             return;
         }
         suiteRunning = true;
         reportD = "";
         reportE = "";
-        status.setText("Iniciando bateria consolidada. Mantenha o aparelho sem jogos ou aplicativos pesados.");
-        report.setText("Bateria consolidada em andamento...");
+        status.setText("Executando bateria técnica. Evite usar outros aplicativos durante as medições.");
+        report.setText("Bateria em andamento...");
         new Thread(() -> {
             StringBuilder failures = new StringBuilder();
             try { reportA = Diagnostics.hardwareReport(this); }
@@ -101,24 +188,22 @@ public class MainActivity extends Activity {
             catch (Throwable t) { failures.append("R1-B: ").append(error(t)).append("\n"); }
             try { reportC = Diagnostics.systemReport(this); }
             catch (Throwable t) { failures.append("R1-C: ").append(error(t)).append("\n"); }
-            runOnUiThread(() -> status.setText("Bateria consolidada: diagnóstico EGL/OpenGL ES completo..."));
+            runOnUiThread(() -> status.setText("Coletando diagnóstico EGL/OpenGL ES..."));
             try { reportD = EglDiagnostics.run(); }
             catch (Throwable t) { reportD = "R1-D EGL/OpenGL ES — falha: " + error(t); }
-            String performance;
             try {
-                performance = PerformanceDiagnostics.run(this,
+                reportE = PerformanceDiagnostics.run(this,
                     message -> runOnUiThread(() -> status.setText(message)));
             } catch (Throwable t) {
-                performance = "R1-E — falha geral: " + error(t);
+                reportE = "R1-E — falha geral: " + error(t);
             }
-            reportE = performance;
             final String failureText = failures.toString();
             runOnUiThread(() -> {
                 suiteRunning = false;
                 String all = allReports();
                 if (!failureText.isEmpty()) all += "\nFalhas de coleta básica:\n" + failureText;
                 report.setText(all);
-                status.setText("BATERIA CONSOLIDADA CONCLUÍDA. Copie ou salve um único TXT.");
+                status.setText("Bateria técnica concluída. Copie ou salve o TXT.");
             });
         }, "Mate9-Consolidated-Suite").start();
     }
@@ -127,12 +212,9 @@ public class MainActivity extends Activity {
         Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType("text/plain");
-        intent.putExtra(Intent.EXTRA_TITLE, "Mate9-Performance-Engine-relatorio-consolidado.txt");
-        try {
-            startActivityForResult(intent, CREATE_REPORT_REQUEST);
-        } catch (Exception e) {
-            Toast.makeText(this, "Seletor de arquivos indisponível: " + e.getClass().getSimpleName(), Toast.LENGTH_LONG).show();
-        }
+        intent.putExtra(Intent.EXTRA_TITLE, "Mate9-Performance-Engine-relatorio.txt");
+        try { startActivityForResult(intent, CREATE_REPORT_REQUEST); }
+        catch (Exception e) { toast("Seletor de arquivos indisponível."); }
     }
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
@@ -142,13 +224,11 @@ public class MainActivity extends Activity {
         if (uri == null) return;
         try (OutputStream stream = getContentResolver().openOutputStream(uri);
              OutputStreamWriter writer = new OutputStreamWriter(stream, "UTF-8")) {
-            if (writer == null) throw new IllegalStateException("não foi possível abrir o arquivo");
+            if (stream == null) throw new IllegalStateException("Não foi possível abrir o arquivo.");
             writer.write(allReports());
             writer.flush();
-            Toast.makeText(this, "Relatório TXT consolidado salvo.", Toast.LENGTH_LONG).show();
-        } catch (Exception e) {
-            Toast.makeText(this, "Falha ao salvar TXT: " + e.getClass().getSimpleName(), Toast.LENGTH_LONG).show();
-        }
+            toast("Relatório TXT salvo.");
+        } catch (Exception e) { toast("Falha ao salvar TXT: " + e.getClass().getSimpleName()); }
     }
 
     private String allReports() {
@@ -160,15 +240,34 @@ public class MainActivity extends Activity {
             (reportE.isEmpty() ? "R1-E: ainda não executado.\n" : reportE);
     }
 
-    private void show(String value) {
-        report.setText(value.isEmpty() ? "Relatório ainda não gerado." : value);
+    private LinearLayout pageRoot() {
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(18), dp(20), dp(18), dp(24));
+        return root;
     }
 
-    private void copy(String value) {
-        if (value == null || value.trim().isEmpty()) return;
-        ClipboardManager cm = (ClipboardManager)getSystemService(Context.CLIPBOARD_SERVICE);
-        cm.setPrimaryClip(ClipData.newPlainText("Mate 9 Performance Engine", value));
-        Toast.makeText(this, "Relatório consolidado copiado.", Toast.LENGTH_SHORT).show();
+    private TextView heading(String value) {
+        TextView t = new TextView(this);
+        t.setText(value);
+        t.setTextSize(23);
+        t.setTypeface(null, Typeface.BOLD);
+        t.setPadding(0, 0, 0, dp(8));
+        return t;
+    }
+
+    private TextView body(String value) {
+        TextView t = new TextView(this);
+        t.setText(value);
+        t.setTextSize(13);
+        t.setPadding(0, 0, 0, dp(12));
+        return t;
+    }
+
+    private LinearLayout.LayoutParams matchWrap() {
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
+        p.bottomMargin = dp(12);
+        return p;
     }
 
     private void addButton(LinearLayout root, String label, View.OnClickListener listener) {
@@ -179,11 +278,22 @@ public class MainActivity extends Activity {
         root.addView(b, new LinearLayout.LayoutParams(-1, -2));
     }
 
+    private void copy(String value) {
+        if (value == null || value.trim().isEmpty()) return;
+        ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+        if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("Mate 9 Performance Engine", value));
+        toast("Relatório copiado.");
+    }
+
+    private void toast(String message) {
+        Toast.makeText(this, message, Toast.LENGTH_LONG).show();
+    }
+
     private String error(Throwable t) {
         return t.getClass().getSimpleName() + ": " + (t.getMessage() == null ? "sem detalhe" : t.getMessage());
     }
 
     private int dp(int v) {
-        return (int)(v * getResources().getDisplayMetrics().density + 0.5f);
+        return (int) (v * getResources().getDisplayMetrics().density + 0.5f);
     }
 }
