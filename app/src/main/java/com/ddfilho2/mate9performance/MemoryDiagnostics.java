@@ -92,10 +92,14 @@ final class MemoryDiagnostics {
     private static boolean verify(byte[] source, byte[] target, int bytes, int operation) {
         int step = Math.max(1, bytes / 4096);
         for (int i = 0; i < bytes; i += step) {
-            byte expected = operation == 1 ? (byte)((i * 17 + 31) & 0xff) : source[i];
-            if (target[i] != expected) return false;
+            byte expected = operation == 1 ? (byte)((i * 17 + 31) & 0xff) :
+                (byte)((i * 31 + 17) & 0xff);
+            byte actual = operation == 0 ? source[i] : target[i];
+            if (actual != expected) return false;
         }
-        byte expected = operation == 1 ? (byte)(((bytes - 1) * 17 + 31) & 0xff) : source[bytes - 1];
-        return target[bytes - 1] == expected;
+        int last = bytes - 1;
+        byte expected = operation == 1 ? (byte)((last * 17 + 31) & 0xff) :
+            (byte)((last * 31 + 17) & 0xff);
+        return (operation == 0 ? source[last] : target[last]) == expected;
     }
 }
