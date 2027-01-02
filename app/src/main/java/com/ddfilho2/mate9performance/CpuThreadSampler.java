@@ -54,6 +54,7 @@ final class CpuThreadSampler {
             synchronized (worker) {
                 worker.lastCpu = stat.cpu;
                 worker.cpuSamples++;
+                worker.cpuCounts.put(stat.cpu, worker.cpuCounts.getOrDefault(stat.cpu, 0) + 1);
                 worker.userTicks = stat.userTicks;
                 worker.systemTicks = stat.systemTicks;
                 worker.readable = true;
@@ -76,7 +77,9 @@ final class CpuThreadSampler {
             synchronized (worker) {
                 if (worker.readable) {
                     readableWorkers++;
-                    cpuSamples.put(worker.lastCpu, cpuSamples.getOrDefault(worker.lastCpu, 0) + worker.cpuSamples);
+                    for (Map.Entry<Integer, Integer> entry : worker.cpuCounts.entrySet()) {
+                        cpuSamples.put(entry.getKey(), cpuSamples.getOrDefault(entry.getKey(), 0) + entry.getValue());
+                    }
                     out.append("    ").append(worker.label).append(" (TID ").append(worker.tid)
                         .append("): último CPU observado ").append(worker.lastCpu)
                         .append(" | amostras ").append(worker.cpuSamples).append("\n");
@@ -142,6 +145,7 @@ final class CpuThreadSampler {
         long userTicks;
         long systemTicks;
         boolean readable;
+        final Map<Integer, Integer> cpuCounts = new TreeMap<>();
         WorkerStats(String label, int tid) { this.label = label; this.tid = tid; }
     }
 }
