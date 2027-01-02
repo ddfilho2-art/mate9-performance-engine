@@ -69,4 +69,4 @@ O projeto usa Android Gradle Plugin e GitHub Actions para compilar APK debug. Um
 
 ## Estado
 
-v0.9.0: bateria consolidada de diagnóstico e desempenho; metodologia de memória R2-C2 e métricas separadas de submissão/espera GPU R2-D. Validação real no MHA-AL00 pendente.
+Build v0.9.0 em validação CI: bateria consolidada de diagnóstico e desempenho; metodologia de memória R2-C2 e métricas separadas de submissão/espera GPU R2-D. Validação real no MHA-AL00 pendente.
