@@ -2,8 +2,8 @@ package com.ddfilho2.mate9performance.privileged;
 
 interface IOptimizerService {
     void destroy() = 16777114;
-    String getRuntimeIdentity();
-    String scanCpuGpuControls();
-    String optimizePackage(String packageName);
-    String resetPackageOptimization(String packageName);
+    String getRuntimeIdentity() = 1;
+    String scanCpuGpuControls() = 2;
+    String optimizePackage(String packageName) = 3;
+    String resetPackageOptimization(String packageName) = 4;
 }
