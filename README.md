@@ -1,42 +1,51 @@
 # Mate 9 Performance Engine
 
-Otimizador assistido e painel de manutenção para o Huawei Mate 9 MHA-AL00 (Kirin 960 / hi3660 / Mali-G71), Android 9 / EMUI 9.1.
+Motor de otimização de desempenho para o Huawei Mate 9 MHA-AL00 (Kirin 960 / hi3660 / Mali-G71, Android 9 / EMUI 9.1).
 
-## Objetivo do produto
+## Objetivo principal
 
-A função principal é ajudar a melhorar o desempenho e a experiência de uso do aparelho. O diagnóstico técnico passa a ser uma área avançada, usada para medir condições e verificar resultados, e não a finalidade principal do aplicativo.
+Aplicar perfis e ajustes reais de desempenho no próprio aparelho, com controle explícito do usuário, verificação dos parâmetros antes/depois, proteção térmica e possibilidade de restaurar exatamente os valores anteriores.
 
-## Otimizações rootless da versão 1.0.0
+O diagnóstico não é o produto final. Os módulos R1/R2 de CPU, memória, GPU, EGL, bateria e temperatura são infraestrutura interna para detectar capacidades, escolher ajustes compatíveis e comprovar seus efeitos.
 
-- Painel que identifica gargalos práticos de armazenamento, RAM e bateria.
-- Prioriza pouco espaço livre, em vez de recomendar “limpeza de RAM” sem efeito duradouro.
-- Abre o Gerenciador/Otimizador nativo da Huawei quando disponível, para usar as rotinas oficiais de manutenção e bateria.
-- Abre o gerenciador de armazenamento do Android para que o usuário escolha o que deseja remover.
-- Lista aplicativos instalados pelo usuário e abre a tela de informações nativa de cada app para revisão de armazenamento, bateria e remoção.
-- Orienta o uso manual do Modo de desempenho EMUI, quando disponível no firmware.
-- Não apaga fotos, vídeos ou documentos automaticamente.
-- Não encerra processos indiscriminadamente, nem promete aumento artificial de RAM.
-- Não faz overclock, não altera clocks, governor, afinidade, kernel ou partições.
+## Estado atual honesto
 
-## Por que é assistido
+- As versões 0.1.0–0.9.0 construíram uma base de identificação e medição do Mate 9.
+- A versão 1.0.0 com atalhos para telas de Configurações foi uma direção incorreta e está sendo retirada.
+- Ainda não existe um motor de ajustes de CPU/GPU validado no MHA-AL00.
+- Não distribuir APK como "otimizador" até existirem ações reais, verificadas e reversíveis.
 
-Um aplicativo Android comum, sem root ou privilégio de sistema, não pode controlar livremente os clocks, governadores ou processos de todos os outros aplicativos. Essas operações são protegidas pelo Android e pelo firmware da Huawei. Por isso, as ações que exigem autoridade do sistema são entregues às telas nativas e confirmadas pelo usuário.
+## Alvo técnico do aparelho
 
-## Diagnóstico avançado
+- CPU: 8 núcleos; o sistema expôs dois domínios cpufreq: policy0 (CPU0–3, até 1844 MHz) e policy4 (CPU4–7, até 2362 MHz).
+- GPU: ARM Mali-G71; driver ARM v1.r14p0; OpenGL ES 3.2 confirmado.
+- Sistema: Android 9 / EMUI 9.1 / API 28.
+- Os valores observados são leituras do aparelho, não autorização de escrita.
 
-A bateria técnica permanece disponível em uma área secundária para verificar:
-- Identificação do hardware, firmware e ABI.
-- CPU, políticas cpufreq e observações de execução.
-- RAM, bateria e armazenamento.
-- EGL/OpenGL ES, renderer, versão, limites e extensões.
-- Benchmarks sintéticos curtos de CPU, memória e GPU.
+## Arquitetura por nível de acesso
 
-Os resultados não são FPS de jogos nem medições isoladas de largura de banda DRAM. Leituras indisponíveis são identificadas como tais.
+1. Android comum (sem privilégio): somente recursos oficialmente concedidos ao aplicativo. Não alegar controle global de CPU, GPU, governor ou processos.
+2. ADB/Shizuku (shell): avaliar comandos e permissões realmente disponíveis no Android 9/EMUI 9.1. Não presumir que o UID shell pode escrever em sysfs ou no Power HAL.
+3. Root (opcional, se futuramente disponível): backend separado para parâmetros de kernel que aceitem escrita, com leitura prévia, limites conservadores, rollback e proteção térmica. Nunca exigir root para abrir o app.
 
-## Build
+## Entregas do verdadeiro motor
 
-Android Gradle Plugin e GitHub Actions. Um APK só deve ser distribuído depois que o workflow concluir com sucesso e o artefato for validado.
+- Perfis selecionáveis (Equilibrado, Desempenho e Jogos), com descrição do efeito e custo de bateria/temperatura.
+- Detecção da capacidade e autorização de cada ajuste antes de habilitá-lo.
+- Ajustes aplicáveis ao Kirin 960 e à Mali-G71 somente quando o firmware/kernel permitir.
+- Captura dos valores originais, aplicação transacional, confirmação pós-escrita, histórico e botão Restaurar.
+- Proteção térmica e energética; nunca desabilitar thermal throttling ou limites de segurança.
+- Relatório antes/depois como comprovação secundária, não como objetivo principal.
 
-## Segurança
+## Regras permanentes
 
-Rootless e sem permissões especiais. Nenhuma frequência, governor, kernel, partição ou configuração de sistema é modificada automaticamente. O usuário confirma as ações nas interfaces oficiais do Android/EMUI.
+- Não misturar com o repositório Mate 9 Vulkan Engine.
+- Não trocar driver gráfico, kernel, firmware, bootloader ou partições como parte de um perfil normal.
+- Não usar "RAM cleaner", encerramento indiscriminado de processos ou resultados sintéticos como falsa otimização.
+- Não forçar clocks máximos continuamente nem desligar mecanismos térmicos.
+- Toda alteração deve ser explícita, reversível e auditável.
+- Um ajuste que não possa ser lido, aplicado e restaurado com segurança fica indisponível, não simulado.
+
+## Desenvolvimento e validação
+
+O PC é o ambiente de desenvolvimento e compilação. O Mate 9 recebe apenas builds consolidados, depois de revisão de código e validação CI. Os testes no aparelho devem ser uma bateria integrada após um bloco funcional, sem microtestes repetidos.
