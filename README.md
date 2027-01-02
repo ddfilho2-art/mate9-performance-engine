@@ -8,7 +8,7 @@ Melhorar a execução dos aplicativos e, quando o firmware permitir, otimizar o 
 
 ## v0.10.0 — backend Shizuku e primeira ação de otimização
 
-- Integração Shizuku API 13.1.6, com UserService no contexto do backend ADB/shell ou root.
+- Integração Shizuku API 13.1.5, com UserService no contexto do backend ADB/shell ou root.
 - Identificação do UID e contexto SELinux do backend.
 - Inventário somente leitura das políticas CPU cpufreq e dispositivos GPU devfreq, com valores, limites, permissões DAC/SELinux e distinção entre leitura e escrita.
 - Otimização ART speed-profile para aplicativos de usuário selecionados, usando o Package Manager do Android 9.
