@@ -43,8 +43,14 @@ final class PerformanceDiagnostics {
         } catch (Throwable t) { out.append("CPU single-core: falha - ").append(error(t)).append("\n\n"); }
         try {
             progress.accept("R1-E: teste CPU multicore...");
-            int workers = Math.max(1, Math.min(8, Runtime.getRuntime().availableProcessors()));
-            out.append(cpuTest(workers, CPU_MS, "CPU multicore (" + workers + " workers)")).append("\n");
+            int available = Math.max(1, Math.min(8, Runtime.getRuntime().availableProcessors()));
+            int[] workerCounts = {2, 4, 8};
+            for (int count : workerCounts) {
+                int workers = Math.min(count, available);
+                if (workers < 2) continue;
+                progress.accept("R1-E/R2-B: teste CPU com " + workers + " workers...");
+                out.append(cpuTest(workers, CPU_MS, "CPU paralelo (" + workers + " workers)")).append("\n");
+            }
         } catch (Throwable t) { out.append("CPU multicore: falha - ").append(error(t)).append("\n\n"); }
         try {
             progress.accept("R1-E: teste de memória...");
