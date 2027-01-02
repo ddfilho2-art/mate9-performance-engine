@@ -72,17 +72,24 @@ final class PerformanceDiagnostics {
         long[] results = new long[rounds];
         double[] rates = new double[rounds];
         Map<String, CpuFrequencyStats> frequencyTotals = new TreeMap<>();
+        StringBuilder placementReports = new StringBuilder();
+        warmupCpu(workers, 250);
         for (int round = 0; round < rounds; round++) {
             final long[] deadlineNs = new long[1];
             final AtomicLong total = new AtomicLong();
+            final CountDownLatch ready = new CountDownLatch(workers);
             final CountDownLatch done = new CountDownLatch(workers);
-            final CountDownLatch start = new CountDownLatch(1);
+            final CountDownLatch startGate = new CountDownLatch(1);
+            CpuThreadSampler placement = new CpuThreadSampler();
             for (int i = 0; i < workers; i++) {
+                final int workerIndex = i;
                 Thread t = new Thread(() -> {
-                    long local = 0x1234ABCDL;
+                    long local = 0x1234ABCDL + workerIndex;
                     long localCount = 0;
+                    placement.registerCurrentWorker("worker-" + workerIndex);
+                    ready.countDown();
                     try {
-                        start.await();
+                        startGate.await();
                         while (System.nanoTime() < deadlineNs[0]) {
                             local ^= (local << 13);
                             local ^= (local >>> 7);
@@ -100,18 +107,24 @@ final class PerformanceDiagnostics {
                 t.setPriority(Thread.NORM_PRIORITY);
                 t.start();
             }
+            if (!ready.await(5, TimeUnit.SECONDS))
+                throw new IllegalStateException("workers CPU não ficaram prontos");
             FrequencySampler sampler = new FrequencySampler();
             long startNs = System.nanoTime();
             deadlineNs[0] = startNs + TimeUnit.MILLISECONDS.toNanos(durationMs);
             sampler.start();
-            start.countDown();
+            placement.start();
+            startGate.countDown();
             try {
                 if (!done.await(durationMs + 5000, TimeUnit.MILLISECONDS))
                     throw new IllegalStateException("timeout das threads CPU");
             } finally {
                 sampler.stop();
+                placement.stop();
             }
             sampler.mergeInto(frequencyTotals);
+            placementReports.append("  Rodada ").append(round + 1).append(":\n")
+                .append(placement.report());
             double seconds = (System.nanoTime() - startNs) / 1_000_000_000.0;
             results[round] = total.get();
             rates[round] = results[round] / seconds;
@@ -119,13 +132,47 @@ final class PerformanceDiagnostics {
         double min = rates[0], max = rates[0], sum = 0;
         for (double rate : rates) { min = Math.min(min, rate); max = Math.max(max, rate); sum += rate; }
         StringBuilder out = new StringBuilder();
-        out.append(label).append(" • 3 rodadas de ").append(durationMs / 1000.0).append(" s:\n")
+        out.append(label).append(" • 3 rodadas de ").append(durationMs / 1000.0).append(" s (após aquecimento de 250 ms):\n")
             .append("  Iterações por rodada: ").append(results[0]).append(" | ").append(results[1]).append(" | ").append(results[2]).append("\n")
             .append("  Média: ").append(String.format(Locale.US, "%.0f", sum / rounds)).append(" iterações/s\n")
             .append("  Variação entre rodadas: ").append(String.format(Locale.US, "%.1f", ((max - min) / (sum / rounds)) * 100.0)).append("%\n")
-            .append("  Nota: carga aritmética sintética; não é pontuação padronizada nem identifica em qual cluster cada worker executou.\n");
+            .append("  Nota: carga aritmética sintética; escalonador livre; localização é observação pontual via procfs.\n");
         appendFrequencyReport(out, label, frequencyTotals);
+        out.append(placementReports);
         return out.toString();
+    }
+
+    private static void warmupCpu(int workers, long durationMs) throws InterruptedException {
+        CountDownLatch ready = new CountDownLatch(workers);
+        CountDownLatch startGate = new CountDownLatch(1);
+        CountDownLatch done = new CountDownLatch(workers);
+        final long[] deadline = new long[1];
+        for (int i = 0; i < workers; i++) {
+            final int seed = i;
+            Thread t = new Thread(() -> {
+                long value = 0x55AA1234L + seed;
+                ready.countDown();
+                try {
+                    startGate.await();
+                    while (System.nanoTime() < deadline[0]) {
+                        value ^= value << 13;
+                        value ^= value >>> 7;
+                        value ^= value << 17;
+                        value = Long.rotateLeft(value + 0x9E3779B97F4A7C15L, 11);
+                    }
+                    blackHole ^= value;
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                } finally { done.countDown(); }
+            }, "Mate9-CPU-Warmup-" + i);
+            t.setPriority(Thread.NORM_PRIORITY);
+            t.start();
+        }
+        if (!ready.await(5, TimeUnit.SECONDS)) throw new IllegalStateException("warmup CPU sem prontidão");
+        deadline[0] = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(durationMs);
+        startGate.countDown();
+        if (!done.await(durationMs + 5000, TimeUnit.MILLISECONDS))
+            throw new IllegalStateException("timeout no aquecimento CPU");
     }
 
     private static void appendFrequencyReport(StringBuilder out, String label,
