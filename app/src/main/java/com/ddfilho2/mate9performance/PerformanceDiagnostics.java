@@ -42,7 +42,7 @@ final class PerformanceDiagnostics {
             out.append(cpuTest(1, CPU_MS, "CPU single-core")).append("\n");
         } catch (Throwable t) { out.append("CPU single-core: falha - ").append(error(t)).append("\n\n"); }
         try {
-            progress.accept("R1-E: teste CPU multicore...");
+            progress.accept("R2-B: aquecimento e teste CPU single/parallel...");
             int available = Math.max(1, Math.min(8, Runtime.getRuntime().availableProcessors()));
             int[] workerCounts = {2, 4, 8};
             for (int count : workerCounts) {
@@ -53,7 +53,7 @@ final class PerformanceDiagnostics {
             }
         } catch (Throwable t) { out.append("CPU multicore: falha - ").append(error(t)).append("\n\n"); }
         try {
-            progress.accept("R1-E: teste de memória...");
+            progress.accept("R2-C: leitura, escrita e cópia de memória...");
             out.append(memoryTest()).append("\n");
         } catch (Throwable t) { out.append("Memória: falha - ").append(error(t)).append("\n\n"); }
         try {
