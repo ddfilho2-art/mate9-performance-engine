@@ -32,9 +32,11 @@ final class PerformanceDiagnostics {
     private PerformanceDiagnostics() {}
 
     static String run(Context context, Consumer<String> progress) {
-        StringBuilder out = new StringBuilder("MATE 9 PERFORMANCE ENGINE - R1-E\n");
-        out.append("Bateria ampliada de desempenho • rootless • somente leitura • R2-B/R2-C\n");
-        out.append("Método: testes curtos e temporizados; resultados não equivalem a FPS em jogos.\n\n");
+        long suiteStartNs = System.nanoTime();
+        StringBuilder out = new StringBuilder("MATE 9 PERFORMANCE ENGINE - R1-E / BATERIA CONSOLIDADA\n");
+        out.append("Execução: ").append(new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss Z", Locale.US).format(new java.util.Date())).append("\n");
+        out.append("Rootless • somente leitura • CPU R2-B • memória R2-C2 • GPU R2-D • sensores R1-G\n");
+        out.append("Resultados sintéticos; não equivalem a FPS em jogos nem a largura de banda DRAM isolada.\n\n");
         String before = thermalSnapshot(context);
         out.append("Sensores antes dos testes:\n").append(before).append("\n");
         try {
@@ -70,6 +72,8 @@ final class PerformanceDiagnostics {
         out.append("- Temperaturas dependem dos sensores expostos e acessíveis ao aplicativo.\n");
         out.append("- Resultados variam com carga em segundo plano, temperatura, bateria e política térmica.\n");
         out.append("Nenhuma frequência, governor, kernel ou configuração do sistema foi alterada.\n");
+        out.append("Duração da bateria R1-E: ").append(String.format(Locale.US, "%.1f s", (System.nanoTime() - suiteStartNs) / 1_000_000_000.0)).append("\n");
+        out.append("Indicador de validade: confira dispersão, integridade e disponibilidade de cada seção; falhas parciais não invalidam as demais medições.\n");
         return out.toString();
     }
 
@@ -409,21 +413,27 @@ final class PerformanceDiagnostics {
             GLES20.glVertexAttribPointer(0, 2, GLES20.GL_FLOAT, false, 0, vertexBuffer);
             String renderer = GLES20.glGetString(GLES20.GL_RENDERER);
             String version = GLES20.glGetString(GLES20.GL_VERSION);
-            StringBuilder out = new StringBuilder("GPU - renderização offscreen com shader computacionalmente mais intenso:\n");
+            StringBuilder out = new StringBuilder("GPU R2-D — submissão e conclusão de comandos offscreen:\n");
             out.append("  Renderer: ").append(renderer).append("\n  OpenGL ES: ").append(version).append("\n");
+            out.append("  Lotes de 32 desenhos; glFinish após cada lote para aguardar conclusão.\n");
             int[] sizes = {256, 512, 768};
             for (int size : sizes) {
                 GLES20.glViewport(0, 0, size, size);
                 long start = System.nanoTime();
                 long deadline = start + TimeUnit.MILLISECONDS.toNanos(GPU_MS);
-                long draws = 0;
+                long draws = 0, batches = 0, submitNs = 0, finishNs = 0;
                 while (System.nanoTime() < deadline) {
+                    long submitStart = System.nanoTime();
                     for (int batch = 0; batch < 32; batch++) {
                         GLES20.glUniform1f(phaseLoc, (draws % 1000) * 0.001f);
                         GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4);
                         draws++;
                     }
+                    submitNs += System.nanoTime() - submitStart;
+                    long finishStart = System.nanoTime();
                     GLES20.glFinish();
+                    finishNs += System.nanoTime() - finishStart;
+                    batches++;
                 }
                 long elapsed = System.nanoTime() - start;
                 int error = GLES20.glGetError();
@@ -431,12 +441,15 @@ final class PerformanceDiagnostics {
                     throw new IllegalStateException("GL error em " + size + "x" + size + ": " + String.format(Locale.US, "0x%04X", error));
                 double seconds = elapsed / 1_000_000_000.0;
                 out.append("  ").append(size).append("x").append(size).append(": ")
-                    .append(draws).append(" desenhos concluídos; ")
-                    .append(String.format(Locale.US, "%.1f desenhos/s", draws / seconds))
-                    .append("; glFinish a cada 32 desenhos; GL error: nenhum\n");
+                    .append(draws).append(" desenhos concluídos em ").append(String.format(Locale.US, "%.3f s", seconds))
+                    .append(" | ").append(String.format(Locale.US, "%.1f desenhos concluídos/s", draws / seconds)).append("\n");
+                out.append("    Submissão CPU: ").append(String.format(Locale.US, "%.1f µs/desenho", submitNs / (double)Math.max(1, draws) / 1000.0))
+                    .append(" | espera glFinish: ").append(String.format(Locale.US, "%.3f ms/lote", finishNs / (double)Math.max(1, batches) / 1_000_000.0))
+                    .append(" | lotes ").append(batches).append(" | GL error: nenhum\n");
             }
-            out.append("  Shader: compilado e vinculado; 12 iterações trigonométricas por fragmento.\n");
-            out.append("  Nota: carga combinada de fragment shader, rasterização e sincronização; não é FPS nem throughput isolado da GPU.\n");
+            out.append("  Shader: compilado/vinculado; 12 iterações trigonométricas por fragmento.\n");
+            out.append("  Interpretação: submissão mede custo no lado CPU; glFinish mede espera combinada por conclusão do trabalho pendente e sincronização do driver. Não separa tempo puro de GPU.\n");
+            out.append("  Limite: carga combinada de shader, rasterização, driver e sincronização; não é FPS nem throughput isolado.\n");
             return out.toString();
         } finally {
             if (display != EGL14.EGL_NO_DISPLAY) {

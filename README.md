@@ -19,7 +19,7 @@ Aplicativo Android independente para diagnóstico técnico e avaliação segura 
 - R1-F2: domínios cpufreq, CPUs relacionadas, governor e limites quando legíveis.
 - R1-G: sensores térmicos acessíveis e temperatura da bateria, sem inferir associação CPU/GPU.
 
-## Bateria ampliada v0.8.0 — R2-B / R2-C
+## Bateria consolidada v0.9.0 — R2-B / R2-C2 / R2-D
 
 ### CPU e escalonador
 - Aquecimento prévio dos workers antes das rodadas medidas.
@@ -31,11 +31,23 @@ Aplicativo Android independente para diagnóstico técnico e avaliação segura 
 - Não fixa afinidade e não afirma histórico completo de migração ou execução exclusiva em um cluster.
 
 ### Memória
-- Quatro tamanhos: 64 KiB, 256 KiB, 1 MiB e 8 MiB.
+- Cinco working sets: 64 KiB, 256 KiB, 1 MiB, 8 MiB e 16 MiB.
+- Três rodadas de 150 ms por operação, com aquecimento de 120 ms.
+- Ordem dos tamanhos alternada deterministicamente entre rodadas.
 - Workloads separados de leitura sequencial, escrita sequencial e cópia (System.arraycopy).
 - Três rodadas por operação, aquecimento, mediana, mínimo, máximo e dispersão.
 - Verificação amostral de integridade.
 - Taxa lógica e tráfego estimado são explicitamente diferenciados; não são apresentados como largura de banda DRAM isolada.
+
+### GPU R2-D
+- Mede separadamente o tempo de submissão de comandos no lado CPU e o tempo acumulado de espera em `glFinish` por lote.
+- A espera de `glFinish` inclui conclusão do trabalho pendente e sincronização do driver; não representa tempo puro de GPU.
+- Mantém três resoluções offscreen, shader e validação de erros GL.
+
+### Execução consolidada
+- Um único comando executa R1-A/B/C, R1-D EGL/OpenGL ES e R1-E CPU/memória/GPU/sensores.
+- Exibe o relatório completo na tela e permite copiar ou salvar um único TXT.
+- A bateria continua rootless e somente leitura; falhas de uma seção são registradas sem ocultar as demais.
 
 ### Relatórios
 - Copiar relatórios individualmente ou em conjunto.
@@ -57,4 +69,4 @@ O projeto usa Android Gradle Plugin e GitHub Actions para compilar APK debug. Um
 
 ## Estado
 
-v0.8.0: expansão integrada dos testes CPU/escalonador e memória. Validação real no MHA-AL00 ainda necessária.
+v0.9.0: bateria consolidada de diagnóstico e desempenho; metodologia de memória R2-C2 e métricas separadas de submissão/espera GPU R2-D. Validação real no MHA-AL00 pendente.
