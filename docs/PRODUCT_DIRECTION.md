@@ -2,61 +2,66 @@
 
 ## Definição
 
-O Mate 9 Performance Engine é um aplicativo de otimização de desempenho do Huawei Mate 9, não um aplicativo de diagnóstico. Seu resultado principal deve ser a aplicação controlada de ajustes que melhorem responsividade, desempenho sustentado e experiência em jogos, dentro das permissões reais do aparelho.
+O Mate 9 Performance Engine é um motor de otimização de desempenho para o Huawei Mate 9 MHA-AL00. O núcleo do produto é aplicar perfis e ajustes reais de CPU/GPU e otimizações complementares do Android. Diagnóstico e benchmarks são infraestrutura para descobrir o que pode ser alterado e verificar os resultados.
 
-## O que já foi construído
+## Alvo já conhecido
 
-As versões R1/R2 desenvolveram instrumentos de leitura e benchmark para mapear o Kirin 960, os dois domínios cpufreq, a Mali-G71, OpenGL ES, memória, bateria e sinais térmicos disponíveis. Isso é infraestrutura para o motor futuro. Não é, por si só, otimização.
+- Kirin 960 / hi3660, oito núcleos.
+- Duas políticas cpufreq lidas no aparelho: policy0 (CPU0–3, máximo observado 1844 MHz) e policy4 (CPU4–7, máximo observado 2362 MHz).
+- GPU Mali-G71, driver ARM v1.r14p0, OpenGL ES 3.2.
+- Android 9 / EMUI 9.1 / API 28.
+- Esses valores são leituras; ainda não demonstram permissão de escrita.
 
-## Três níveis de execução
+## Prioridade de desenvolvimento
 
-### 1. Aplicativo Android sem privilégio
-Pode executar somente operações permitidas às aplicações comuns. Não pode assumir controle global de CPU/GPU, governor, sysfs ou processos de terceiros. A interface não deve apresentar ações impossíveis neste nível.
+1. Descobrir quais parâmetros CPU/GPU podem ser modificados em cada nível de acesso.
+2. Construir o motor de perfis CPU/GPU com snapshot, aplicação transacional, verificação e rollback.
+3. Acrescentar recursos complementares sem root (ART/Dexopt e controles por aplicativo) quando a compatibilidade for verificada.
+4. Manter benchmarks/relatórios como validação interna, nunca como tela ou objetivo principal.
 
-### 2. ADB/Shizuku com identidade shell
-Pode dar acesso a operações de shell que o Android 9 realmente autoriza. Shizuku em Android 10 ou inferior depende de inicialização via computador/ADB e precisa ser reiniciado após reboot segundo o guia oficial. Mesmo como shell, a escrita em sysfs depende de permissões Unix e SELinux do firmware; deve ser testada, não presumida.
+## Níveis de acesso
 
-### 3. Root opcional
-Se o aparelho vier a ter root funcional, um backend separado pode controlar interfaces de kernel graváveis. Deve guardar o estado original, aplicar perfis conservadores, verificar o resultado, monitorar limites térmicos acessíveis e restaurar o estado em falha. Root não será requisito para abrir o app.
+### Android comum
+Permite somente operações concedidas a aplicativos normais. Não pode controlar livremente CPU/GPU, governor, sysfs ou processos de outros apps. Não apresentar controles indisponíveis como botões funcionais.
 
-## Profile Engine
+### ADB/Shizuku (shell)
+Permite operações de shell autorizadas pelo firmware. Em Android 9, Shizuku precisa ser iniciado via computador/ADB e reiniciado após reboot. Identidade shell não é root; escrita em sysfs depende de permissões e SELinux e precisa ser provada em cada interface.
 
-Perfis planejados: Equilibrado, Desempenho e Jogos. Cada perfil será composto por ajustes pequenos, explicáveis e reversíveis. Não haverá preset universal cego. O motor seleciona somente parâmetros que o dispositivo expõe e que o backend atual pode alterar.
+### Root opcional
+Backend separado, somente se root estiver funcional e autorizado. CPU policy0/policy4 e GPU devfreq só entram em perfil se o nó correto permitir escrita e restauração. Não assumir caminhos fixos nem aplicar presets universais.
 
-## Segurança operacional
+## Perfis do motor
 
-- Salvar snapshot e hash/identificador de estado antes de aplicar.
-- Validar limites e unidades de cada parâmetro.
-- Aplicar sequencialmente, reler e confirmar.
-- Se uma etapa falhar, desfazer as anteriores na ordem inversa.
-- Não desativar thermal throttling, limites de corrente ou mecanismos de proteção.
+- Equilibrado: comportamento conservador e foco em estabilidade/consumo.
+- Desempenho: ajustes moderados para tarefas pesadas quando suportados.
+- Jogos: ajustes temporários para carga gráfica e CPU, com proteção térmica ativa.
+Cada perfil deve mostrar seus ajustes reais, custo provável e estado efetivamente aplicado. O motor não pode apenas trocar rótulos na interface.
+
+## Otimizações complementares
+
+Android 9 contém comando Package Manager compile com filtros como speed-profile e opção de reset. A otimização ART por aplicativo é uma função complementar possível, usando Shizuku/ADB se suportado pelo EMUI. Não deve substituir o trabalho principal de CPU/GPU.
+
+## Ciclo obrigatório por ajuste
+
+1. Descobrir parâmetro, unidade, limites, valor atual e permissões.
+2. Confirmar que o backend atual pode escrever e reler o valor.
+3. Salvar snapshot original persistente.
+4. Validar limites térmicos e energéticos.
+5. Aplicar mudança, reler e confirmar.
+6. Reverter imediatamente se houver divergência ou erro.
+7. Restaurar valores originais ao trocar perfil, sair do modo ou ocorrer falha.
+8. Registrar a operação e o resultado.
+
+## Segurança e limites
+
 - Não forçar frequência máxima contínua.
-- Restaurar valores ao trocar perfil e fornecer ação manual de recuperação.
-- Registrar qualquer ajuste, resultado, falha e rollback.
+- Não desabilitar thermal throttling, limites de corrente ou proteções do firmware.
+- Não mudar tensão/undervolting/overclock na primeira implementação.
+- Não alterar kernel, firmware, bootloader, partições ou drivers gráficos.
+- Não usar limpador de RAM nem encerramento indiscriminado de processos.
+- Não simular permissões nem ganhos.
+- Se a restauração segura não for possível, o ajuste não é habilitado.
 
-## Uso do diagnóstico
+## Organização do trabalho
 
-Os módulos R1/R2 permanecem internos/avançados. Servem para inventariar capacidades, estabelecer baseline e verificar resultados antes/depois. O usuário não deve precisar rodar benchmarks a cada pequeno commit; cada ciclo será validado no PC e entregue em bateria consolidada no aparelho.
-
-## Proibições de produto
-
-Não apresentar menus de Configurações como otimização. Não incluir botões placebo. Não vender encerramento indiscriminado de apps ou "RAM cleaner" como ganho. Não atribuir FPS a draws/s. Não misturar com Mate 9 Vulkan Engine.
-
-## Primeira otimização concreta a investigar: ART/Dexopt por aplicativo
-
-O Android 9 possui o comando do Package Manager para compilar/otimizar o código DEX de um pacote com filtros como speed-profile e speed, além de opção de reset. A primeira implementação útil sem root deve investigar o fluxo speed-profile para aplicativos de usuário escolhidos explicitamente, usando o perfil de execução já coletado pelo ART.
-
-Isso é otimização real do código dos aplicativos selecionados, com escopo limitado; não é overclock, não acelera automaticamente todos os jogos e não substitui ajuste de CPU/GPU. Deve:
-- listar somente aplicativos de usuário e permitir seleção explícita;
-- consultar o estado atual de compilação quando disponível;
-- usar speed-profile como primeira opção, sem compilar tudo indiscriminadamente;
-- mostrar progresso, uso de armazenamento, duração e retorno do Package Manager;
-- permitir restaurar o estado pós-instalação com a opção reset quando suportada;
-- executar somente com bateria/temperatura em condições adequadas e sem interromper o aparelho;
-- confirmar que a build EMUI aceita a operação via shell antes de apresentar o botão.
-
-Fonte de compatibilidade: a implementação do PackageManagerShellCommand do Android 9.0.0_r45 inclui o comando compile, filtros e opção de reset. A compatibilidade da build Huawei ainda precisa ser verificada. Shizuku em Android 10 ou inferior inicia pelo computador/ADB e precisa ser iniciado novamente após reboot. O app deve exibir claramente essa dependência.
-
-## O que vem depois
-
-Depois do ART/Dexopt, avaliar regras controladas de AppOps/background por aplicativo, sempre com exceções e restauração. Em paralelo, mapear interfaces graváveis de CPU policy0/policy4 e GPU devfreq; se o firmware não permitir escrita via shell, esse ramo exige root funcional e não pode ser anunciado como disponível no modo normal.
+O PC é o ambiente de desenvolvimento e compilação. O Mate 9 recebe builds consolidados, depois de revisão de código e CI. Não solicitar microtestes repetidos. O projeto Mate 9 Vulkan Engine permanece completamente separado.
