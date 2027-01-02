@@ -12,7 +12,16 @@ O objetivo é construir um motor que aplique otimizações reais ao Mate 9. Diag
 - [ ] Validar leitura, escrita permitida e restauração em cada interface antes de desenvolver um botão.
 - [ ] Marcar a versão 1.0.0 de atalhos de Configurações como obsoleta; não usar como entrega do produto.
 
-## P1 — motor transacional de ajustes
+## P1 — primeira otimização funcional sem root: ART/Dexopt
+
+- [ ] Integrar Shizuku para o Android 9 com indicação de serviço ativo/parado e inicialização via PC/ADB.
+- [ ] Listar aplicativos de usuário, permitir seleção explícita e excluir componentes essenciais do sistema.
+- [ ] Verificar o suporte do firmware a Package Manager compile e identificar opções reais.
+- [ ] Implementar otimização speed-profile por pacote, com progresso, retorno do comando e registro de estado.
+- [ ] Implementar restauração por reset quando suportada e confirmar o resultado.
+- [ ] Medir inicialização/abertura de apps selecionados antes/depois sem transformar o app inteiro em benchmark.
+
+## P2 — motor transacional de ajustes
 
 - [ ] Camada CapabilityDetector: detectar acesso real a cada parâmetro; não inferir escrita a partir de leitura.
 - [ ] Camada AccessBackend: Android normal, shell ADB/Shizuku e root como backends independentes.
@@ -22,7 +31,7 @@ O objetivo é construir um motor que aplique otimizações reais ao Mate 9. Diag
 - [ ] RollbackManager: restaurar valores originais, inclusive em falha parcial ou troca de perfil.
 - [ ] Histórico TXT/JSON de ações, permissões, valores anteriores e posteriores.
 
-## P2 — otimizações do Kirin 960 / Mali-G71
+## P3 — otimizações do Kirin 960 / Mali-G71
 
 - [ ] CPU policy0 e policy4: investigar min/max, governor e limites realmente graváveis.
 - [ ] CPU: estabelecer perfis moderados; não travar todos os núcleos no máximo nem contornar o scheduler.
@@ -31,14 +40,14 @@ O objetivo é construir um motor que aplique otimizações reais ao Mate 9. Diag
 - [ ] Testar estabilidade, temperatura disponível, consumo e desempenho sustentado.
 - [ ] Se não houver interface segura de escrita no firmware original, documentar a limitação e não simular controle.
 
-## P3 — otimização de uso e memória
+## P4 — otimização de uso e memória
 
 - [ ] Investigar controles de standby/background que existam no Android 9 e que sejam acessíveis pelo backend autorizado.
 - [ ] Permitir regras explícitas por aplicativo, com exclusões para mensageria, alarmes, sincronização e serviços essenciais.
 - [ ] Não implementar limpador de RAM nem matar processos aleatoriamente.
 - [ ] Avaliar otimizações perceptíveis da interface separadamente de ganhos de CPU/GPU.
 
-## P4 — interface principal
+## P5 — interface principal
 
 - [ ] Tela principal centrada nos perfis e estado do motor, não nos benchmarks.
 - [ ] Mostrar acesso disponível (Normal / Shizuku-ADB / Root) e quais controles estão efetivamente habilitados.
