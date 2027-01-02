@@ -239,6 +239,6 @@ public final class PrivilegedOptimizerService extends IOptimizerService.Stub {
     }
 
     private static String oneLine(String value) {
-        return value.replace('\n', ' ').replace('\\r', ' ').replaceAll("\\s+", " ");
+        return value.replace('\n', ' ').replace('\r', ' ').replaceAll("\\s+", " ");
     }
 }
