@@ -41,3 +41,22 @@ Os módulos R1/R2 permanecem internos/avançados. Servem para inventariar capaci
 ## Proibições de produto
 
 Não apresentar menus de Configurações como otimização. Não incluir botões placebo. Não vender encerramento indiscriminado de apps ou "RAM cleaner" como ganho. Não atribuir FPS a draws/s. Não misturar com Mate 9 Vulkan Engine.
+
+## Primeira otimização concreta a investigar: ART/Dexopt por aplicativo
+
+O Android 9 possui o comando do Package Manager para compilar/otimizar o código DEX de um pacote com filtros como speed-profile e speed, além de opção de reset. A primeira implementação útil sem root deve investigar o fluxo speed-profile para aplicativos de usuário escolhidos explicitamente, usando o perfil de execução já coletado pelo ART.
+
+Isso é otimização real do código dos aplicativos selecionados, com escopo limitado; não é overclock, não acelera automaticamente todos os jogos e não substitui ajuste de CPU/GPU. Deve:
+- listar somente aplicativos de usuário e permitir seleção explícita;
+- consultar o estado atual de compilação quando disponível;
+- usar speed-profile como primeira opção, sem compilar tudo indiscriminadamente;
+- mostrar progresso, uso de armazenamento, duração e retorno do Package Manager;
+- permitir restaurar o estado pós-instalação com a opção reset quando suportada;
+- executar somente com bateria/temperatura em condições adequadas e sem interromper o aparelho;
+- confirmar que a build EMUI aceita a operação via shell antes de apresentar o botão.
+
+Fonte de compatibilidade: a implementação do PackageManagerShellCommand do Android 9.0.0_r45 inclui o comando compile, filtros e opção de reset. A compatibilidade da build Huawei ainda precisa ser verificada. Shizuku em Android 10 ou inferior inicia pelo computador/ADB e precisa ser iniciado novamente após reboot. O app deve exibir claramente essa dependência.
+
+## O que vem depois
+
+Depois do ART/Dexopt, avaliar regras controladas de AppOps/background por aplicativo, sempre com exceções e restauração. Em paralelo, mapear interfaces graváveis de CPU policy0/policy4 e GPU devfreq; se o firmware não permitir escrita via shell, esse ramo exige root funcional e não pode ser anunciado como disponível no modo normal.
