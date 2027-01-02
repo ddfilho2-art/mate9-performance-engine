@@ -33,12 +33,12 @@ final class PerformanceDiagnostics {
 
     static String run(Context context, Consumer<String> progress) {
         StringBuilder out = new StringBuilder("MATE 9 PERFORMANCE ENGINE - R1-E\n");
-        out.append("Bateria automatizada de desempenho • rootless • somente leitura • R1-F2/R1-G\n");
+        out.append("Bateria ampliada de desempenho • rootless • somente leitura • R2-B/R2-C\n");
         out.append("Método: testes curtos e temporizados; resultados não equivalem a FPS em jogos.\n\n");
         String before = thermalSnapshot(context);
         out.append("Sensores antes dos testes:\n").append(before).append("\n");
         try {
-            progress.accept("R1-E: teste CPU single-core...");
+            progress.accept("R2-B: aquecimento e teste CPU single-core...");
             out.append(cpuTest(1, CPU_MS, "CPU single-core")).append("\n");
         } catch (Throwable t) { out.append("CPU single-core: falha - ").append(error(t)).append("\n\n"); }
         try {
@@ -65,7 +65,7 @@ final class PerformanceDiagnostics {
         out.append("Sensores depois dos testes:\n").append(after).append("\n");
         out.append("Observações e limites:\n");
         out.append("- CPU: operações aritméticas sintéticas; o escalonador Android decide onde cada thread executa.\n");
-        out.append("- Memória: cópia sequencial em RAM; não é uma medição isolada da largura de banda física.\n");
+        out.append("- Memória: leitura, escrita e cópia sequenciais; taxas lógicas não são largura de banda DRAM isolada.\n");
         out.append("- GPU: comandos de desenho offscreen; não representa FPS, consumo ou desempenho em jogos.\n");
         out.append("- Temperaturas dependem dos sensores expostos e acessíveis ao aplicativo.\n");
         out.append("- Resultados variam com carga em segundo plano, temperatura, bateria e política térmica.\n");
