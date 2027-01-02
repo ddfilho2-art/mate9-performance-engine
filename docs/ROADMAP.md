@@ -1,44 +1,49 @@
-# Roadmap
+# Roadmap — Mate 9 Performance Engine
 
 ## R1 — diagnóstico rootless
-- [x] Identificação de build e hardware declarado pelo Android
-- [x] RAM, armazenamento e propriedades básicas da bateria
-- [x] Leituras best-effort de frequência CPU
-- [x] Relatórios copiáveis R1-A / R1-B / R1-C
-- [x] Build APK e validação de compilação nas versões 0.1.0 a 0.5.0
+- [x] Identificação de build, hardware, ABI e sistema.
+- [x] RAM, armazenamento e propriedades básicas da bateria.
+- [x] EGL/OpenGL ES real, renderer, versão, limites e extensões.
+- [x] Observação de frequência por domínios cpufreq.
+- [x] Diagnóstico térmico best-effort, sem presumir sensores inacessíveis.
+- [x] Relatórios copiáveis.
 
-## R1.1 — diagnóstico gráfico
-- [x] Contexto EGL/OpenGL ES e coleta de GL_VENDOR, GL_RENDERER, GL_VERSION
-- [x] Extensões OpenGL ES e limites básicos
-- [x] Separar frequência declarada de frequência efetivamente lida
+## R2-B — CPU e escalonador (v0.8.0)
+- [x] Aquecimento dos workers antes das rodadas.
+- [x] Barreira de prontidão e início sincronizado.
+- [x] Cargas de 1, 2, 4 e 8 workers.
+- [x] Observação best-effort do último CPU lógico por worker via procfs.
+- [x] Distribuição das amostras por CPU lógico, por rodada.
+- [x] Frequências e policies cpufreq coletadas em paralelo.
+- [ ] Validar no MHA-AL00 a leitura do campo processor em /proc/self/task/TID/stat.
+- [ ] Comparar distribuição observada dos workers com policy0/policy4.
 
-## R1-E — bateria curta de desempenho
-- [x] CPU single-core e multicore em três rodadas
-- [x] Cópias de memória com integridade amostral
-- [x] Renderização GPU offscreen em múltiplas resoluções
-- [x] Relatórios com limites metodológicos explícitos
+## R2-C — memória (v0.8.0)
+- [x] Separar leitura sequencial, escrita sequencial e cópia.
+- [x] Cobrir 64 KiB, 256 KiB, 1 MiB e 8 MiB.
+- [x] Três rodadas, aquecimento, mediana, amplitude e dispersão.
+- [x] Integridade amostral.
+- [ ] Validar repetibilidade no aparelho em condições controladas.
+- [ ] Avaliar tamanhos adicionais após observar os resultados reais.
 
-## R1-F — observação de frequência por núcleo
-- [x] Amostragem sysfs aproximada a cada 100 ms durante cargas CPU
-- [x] Coleta por domínio/policy cpufreq, evitando contar políticas compartilhadas como núcleos independentes
-- [x] CPUs relacionadas/afetadas, governor e limites mínimo/máximo quando legíveis
-- [x] Fallback por caminhos cpuN/cpufreq com deduplicação por caminho canônico
-- [x] Validar no MHA-AL00 real a descoberta de policy0/policy4, governor e limites
-- [x] Confirmar dois domínios cpufreq compartilhados (CPUs 0–3 e 4–7) no relatório do usuário
+## R2-D — GPU
+- [ ] Separar explicitamente throughput de submissão e execução sincronizada.
+- [ ] Verificar suporte a timer queries e disjoint timer sem presumir disponibilidade.
+- [ ] Adicionar testes funcionais GLES 3.x separados do benchmark.
+- [ ] Validar repetibilidade no MHA-AL00.
 
-## R2 — testes controlados
-- [ ] Testes adicionais de CPU com análise de distribuição entre clusters
-- [ ] Monitoramento de estabilidade e temperatura sem presumir acesso a sensores privados
-- [ ] Relatórios comparativos antes/depois, sem aplicar ajustes automaticamente
+## R2-E — relatórios e interface
+- [x] Exportar conjunto de relatórios em TXT pelo seletor de documentos Android.
+- [ ] Adicionar identificador de execução e metadados de contexto.
+- [ ] Comparação automática entre execuções com método equivalente.
+- [ ] Indicadores de validade e avisos na interface.
 
 ## Futuro — acesso avançado
-- [ ] Avaliar ADB/Shizuku para operações estritamente necessárias
-- [ ] Pesquisa separada de bootloader/root; nenhum desbloqueio ou flash automático
+- [ ] Avaliar ADB/Shizuku somente para dados que não possam ser obtidos rootless.
+- [ ] Pesquisa separada de bootloader/root; nenhum desbloqueio ou flash automático.
 
-
-## R1-G — telemetria térmica e memória repetível
-- [x] Enumerar zonas térmicas acessíveis em /sys/class/thermal, sem presumir associação CPU/GPU
-- [x] Identificar leituras inacessíveis ou inválidas
-- [x] Benchmark de memória com aquecimento e três rodadas por tamanho
-- [x] Mediana, amplitude/dispersão e integridade amostral
-- [ ] Validar sensores térmicos e repetibilidade de memória no MHA-AL00 real
+## Segurança permanente
+- Nenhuma alteração de frequência, governor, afinidade, kernel, firmware, partição ou configuração do sistema na linha rootless.
+- Não inferir sensores, frequências ou capacidades que não tenham sido observados.
+- Não converter resultados sintéticos em FPS de jogos.
+- O projeto Vulkan é independente e não faz parte deste repositório.
