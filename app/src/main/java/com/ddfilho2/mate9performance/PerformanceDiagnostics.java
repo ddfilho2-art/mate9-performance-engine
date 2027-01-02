@@ -142,7 +142,8 @@ final class PerformanceDiagnostics {
             .append("  Iterações por rodada: ").append(results[0]).append(" | ").append(results[1]).append(" | ").append(results[2]).append("\n")
             .append("  Média: ").append(String.format(Locale.US, "%.0f", sum / rounds)).append(" iterações/s\n")
             .append("  Variação entre rodadas: ").append(String.format(Locale.US, "%.1f", ((max - min) / (sum / rounds)) * 100.0)).append("%\n")
-            .append("  Nota: carga aritmética sintética; escalonador livre; localização é observação pontual via procfs.\n");
+            .append("  Nota: carga aritmética sintética; escalonador livre; localização é observação pontual via procfs.\n")
+            .append("  A amostragem procfs acrescenta overhead; compare resultados apenas com o mesmo método de instrumentação.\n");
         appendFrequencyReport(out, label, frequencyTotals);
         out.append(placementReports);
         return out.toString();
