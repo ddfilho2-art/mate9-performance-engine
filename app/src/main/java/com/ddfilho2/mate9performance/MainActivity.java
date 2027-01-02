@@ -218,7 +218,7 @@ public class MainActivity extends Activity {
     private void refreshBackendStatus() {
         String value;
         if (!Shizuku.pingBinder()) {
-            value = "BACKEND INDISPONÍVEL\\nShizuku não foi iniciado. O aplicativo continua no modo Android comum.";
+            value = "BACKEND INDISPONÍVEL\nShizuku não foi iniciado. O aplicativo continua no modo Android comum.";
         } else if (Shizuku.isPreV11()) {
             value = "Shizuku encontrado, mas a API do servidor é antiga demais.";
         } else {
@@ -230,8 +230,8 @@ public class MainActivity extends Activity {
             else if (uid == 2000) value = "Shizuku conectado com UID 2000 (ADB/shell). Não equivale a root.";
             else if (uid >= 0) value = "Shizuku conectado com UID " + uid + ".";
             else value = "Servidor Shizuku ativo. Falta autorizar este aplicativo.";
-            if (serviceBinding) value += "\\nConectando serviço...";
-            if (privilegedService != null) value += "\\nServiço do motor conectado.";
+            if (serviceBinding) value += "\nConectando serviço...";
+            if (privilegedService != null) value += "\nServiço do motor conectado.";
         }
         if (backendStatus != null) backendStatus.setText(value);
         updateActionButtons();
@@ -319,7 +319,7 @@ public class MainActivity extends Activity {
         new Thread(() -> {
             String result;
             try { result = call.call(target); }
-            catch (Throwable t) { result = "FALHA NO BACKEND\\n" + error(t); }
+            catch (Throwable t) { result = "FALHA NO BACKEND\n" + error(t); }
             final String finalResult = result == null ? "Backend retornou resultado vazio." : result;
             runOnUiThread(() -> {
                 lastOutput = finalResult;
@@ -342,11 +342,11 @@ public class MainActivity extends Activity {
         new Thread(() -> {
             StringBuilder failures = new StringBuilder();
             try { reportA = Diagnostics.hardwareReport(this); }
-            catch (Throwable t) { failures.append("R1-A: ").append(error(t)).append("\\n"); }
+            catch (Throwable t) { failures.append("R1-A: ").append(error(t)).append("\n"); }
             try { reportB = Diagnostics.cpuReport(this); }
-            catch (Throwable t) { failures.append("R1-B: ").append(error(t)).append("\\n"); }
+            catch (Throwable t) { failures.append("R1-B: ").append(error(t)).append("\n"); }
             try { reportC = Diagnostics.systemReport(this); }
-            catch (Throwable t) { failures.append("R1-C: ").append(error(t)).append("\\n"); }
+            catch (Throwable t) { failures.append("R1-C: ").append(error(t)).append("\n"); }
             try { reportD = EglDiagnostics.run(); }
             catch (Throwable t) { reportD = "R1-D EGL/OpenGL ES — falha: " + error(t); }
             try { reportE = PerformanceDiagnostics.run(this, message -> runOnUiThread(() -> setStatus(message))); }
@@ -355,7 +355,7 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> {
                 suiteRunning = false;
                 String all = allReports();
-                if (!failureText.isEmpty()) all += "\\nFalhas de coleta básica:\\n" + failureText;
+                if (!failureText.isEmpty()) all += "\nFalhas de coleta básica:\n" + failureText;
                 lastOutput = all;
                 if (output != null) output.setText(all);
                 setStatus("Bateria técnica concluída.");
@@ -364,12 +364,12 @@ public class MainActivity extends Activity {
     }
 
     private String allReports() {
-        return "MATE 9 PERFORMANCE ENGINE — RELATÓRIO TÉCNICO\\n\\n" +
-            (reportA.isEmpty() ? "R1-A: ainda não coletado.\\n" : reportA + "\\n") +
-            (reportB.isEmpty() ? "R1-B: ainda não coletado.\\n" : reportB + "\\n") +
-            (reportC.isEmpty() ? "R1-C: ainda não coletado.\\n" : reportC + "\\n") +
-            (reportD.isEmpty() ? "R1-D: ainda não executado.\\n" : reportD + "\\n") +
-            (reportE.isEmpty() ? "R1-E: ainda não executado.\\n" : reportE);
+        return "MATE 9 PERFORMANCE ENGINE — RELATÓRIO TÉCNICO\n\n" +
+            (reportA.isEmpty() ? "R1-A: ainda não coletado.\n" : reportA + "\n") +
+            (reportB.isEmpty() ? "R1-B: ainda não coletado.\n" : reportB + "\n") +
+            (reportC.isEmpty() ? "R1-C: ainda não coletado.\n" : reportC + "\n") +
+            (reportD.isEmpty() ? "R1-D: ainda não executado.\n" : reportD + "\n") +
+            (reportE.isEmpty() ? "R1-E: ainda não executado.\n" : reportE);
     }
 
     private void saveOutput() {
